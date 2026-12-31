@@ -16,10 +16,11 @@ GOFLAGS       := -trimpath
 # Docker
 DOCKER_IMAGE  ?= $(APP_NAME):$(VERSION)
 DOCKERFILE    := docker/Dockerfile
-COMPOSE       ?= docker compose
+COMPOSE       ?= docker compose --env-file envs/.env
 
 # Tools
-SWAG          := $(shell go env GOPATH)/bin/swag
+SWAG          := go run github.com/swaggo/swag/cmd/swag@v1.16.6
+LINT          := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 
 .DEFAULT_GOAL := help
 
@@ -48,9 +49,7 @@ vet: ## go vet
 
 .PHONY: lint
 lint: ## golangci-lint (requires the binary on PATH)
-	@command -v golangci-lint >/dev/null 2>&1 || { \
-		echo "golangci-lint not found. Install: https://golangci-lint.run"; exit 1; }
-	golangci-lint run
+	$(LINT) run
 
 .PHONY: test
 test: ## Run unit tests with -race
@@ -76,8 +75,7 @@ run: ## Run the API locally (uses envs/.env)
 
 .PHONY: dev
 dev: ## Hot reload via 'air' (auto-installs if missing)
-	@command -v air >/dev/null 2>&1 || go install github.com/air-verse/air@latest
-	air
+	go run github.com/air-verse/air@v1.69.0
 
 .PHONY: clean
 clean: ## Remove build artefacts
@@ -87,12 +85,11 @@ clean: ## Remove build artefacts
 
 .PHONY: swag-install
 swag-install: ## Install the swag CLI
-	go install github.com/swaggo/swag/cmd/swag@latest
+	go install github.com/swaggo/swag/cmd/swag@v1.16.6
 
 .PHONY: swag
 swag: ## Generate Swagger docs into docs/
-	@command -v swag >/dev/null 2>&1 || $(MAKE) swag-install
-	swag init -g cmd/api/main.go -o docs --parseDependency --parseInternal
+	$(SWAG) init -g cmd/api/main.go -o docs --parseDependency --parseInternal
 
 ##@ Docker
 
@@ -115,7 +112,7 @@ up: ## Start the full stack (postgres + redis + minio + api)
 
 .PHONY: up-deps
 up-deps: ## Start only the dependencies (postgres + redis + minio)
-	$(COMPOSE) up -d postgres redis minio minio-init
+	$(COMPOSE) up -d --build postgres redis minio
 
 .PHONY: down
 down: ## Stop the stack
@@ -132,3 +129,29 @@ logs: ## Tail logs for all services
 .PHONY: ps
 ps: ## Show running services
 	$(COMPOSE) ps
+
+.PHONY: tools swagger swagger-check fmt-check check test-integration vuln migrate-up
+tools: ## Install pinned development tools
+	go install github.com/swaggo/swag/cmd/swag@v1.16.6
+	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+	go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+	go install github.com/air-verse/air@v1.69.0
+
+swagger: swag ## Generate Swagger 2.0 documentation
+
+swagger-check: ## Compare generated Swagger assets without altering the worktree
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; $(SWAG) init -g cmd/api/main.go -o "$$tmp/docs" --parseDependency --parseInternal >/dev/null && diff -ru docs "$$tmp/docs"
+
+fmt-check: ## Verify Go formatting
+	@test -z "$$(gofmt -l $$(find cmd internal pkg docs -name '*.go'))"
+
+check: fmt-check vet lint test swagger-check build ## Run local verification
+
+test-integration: ## Run PostgreSQL tests (explicit TEST_DATABASE_URL ending in _test)
+	go test -race -tags=integration -count=1 ./internal/modules/user
+
+vuln: ## Check reachable Go vulnerabilities
+	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+migrate-up: ## Apply the existing idempotent GORM schema setup explicitly
+	go run ./cmd/migrate

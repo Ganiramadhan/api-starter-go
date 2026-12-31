@@ -33,6 +33,7 @@ type Validator struct {
 
 func New() *Validator {
 	v := pv.New(pv.WithRequiredStructEnabled())
+	_ = v.RegisterValidation("maxbytes", func(fl pv.FieldLevel) bool { return len(fl.Field().String()) <= 72 })
 	v.RegisterTagNameFunc(func(fld reflect.StructField) string {
 		name := strings.SplitN(fld.Tag.Get("json"), ",", 2)[0]
 		if name == "" || name == "-" {
@@ -83,6 +84,8 @@ func humanize(fe pv.FieldError) string {
 		return fmt.Sprintf("%s must be a valid email", field)
 	case "min":
 		return fmt.Sprintf("%s must be at least %s characters", field, fe.Param())
+	case "maxbytes":
+		return fmt.Sprintf("%s must be at most 72 bytes", field)
 	case "max":
 		return fmt.Sprintf("%s must be at most %s characters", field, fe.Param())
 	case "gte":

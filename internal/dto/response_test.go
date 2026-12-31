@@ -22,7 +22,7 @@ func TestNewMeta(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := NewMeta(tt.page, tt.limit, tt.total)
-			if m.TotalPages != tt.wantPages {
+			if m.TotalPages != int64(tt.wantPages) {
 				t.Errorf("TotalPages = %d, want %d", m.TotalPages, tt.wantPages)
 			}
 			if m.HasNext != tt.wantNext {
@@ -35,5 +35,13 @@ func TestNewMeta(t *testing.T) {
 				t.Errorf("Total = %d, want %d", m.Total, tt.total)
 			}
 		})
+	}
+}
+
+func TestMetaLargeTotal(t *testing.T) {
+	const total = int64(9223372036854775807)
+	meta := NewMeta(1, 100, total)
+	if meta.TotalPages != 92233720368547759 {
+		t.Fatalf("overflowed total pages: %d", meta.TotalPages)
 	}
 }

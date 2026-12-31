@@ -2,10 +2,9 @@
 //
 // @title           Starter Go API
 // @version         1.0
-// @description     Minimal, production-ready Go API starter built with Fiber, GORM, JWT, and S3-compatible object storage.
+// @description     Modular Go API starter built with Fiber, GORM, JWT, and S3-compatible object storage.
 // @termsOfService  http://swagger.io/terms/
 // @contact.name    API Support
-// @host            localhost:4000
 // @BasePath        /
 // @schemes         http https
 // @securityDefinitions.apikey BearerAuth

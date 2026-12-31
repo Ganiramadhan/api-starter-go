@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -18,17 +19,19 @@ import (
 )
 
 type S3Config struct {
-	AccessKey    string
-	SecretKey    string
-	Region       string
-	Endpoint     string
-	Bucket       string
-	UsePathStyle bool
+	AccessKey      string
+	SecretKey      string
+	Region         string
+	Endpoint       string
+	PublicEndpoint string
+	Bucket         string
+	UsePathStyle   bool
 }
 
 type S3Storage struct {
-	client *s3.Client
-	bucket string
+	client    *s3.Client
+	bucket    string
+	presigner *s3.PresignClient
 }
 
 func NewS3(cfg S3Config) (*S3Storage, error) {
@@ -50,7 +53,13 @@ func NewS3(cfg S3Config) (*S3Storage, error) {
 	client := s3.NewFromConfig(awsCfg, func(o *s3.Options) {
 		o.UsePathStyle = cfg.UsePathStyle
 	})
-	return &S3Storage{client: client, bucket: cfg.Bucket}, nil
+	publicClient := client
+	if cfg.PublicEndpoint != "" {
+		publicConfig := awsCfg
+		publicConfig.BaseEndpoint = aws.String(cfg.PublicEndpoint)
+		publicClient = s3.NewFromConfig(publicConfig, func(o *s3.Options) { o.UsePathStyle = cfg.UsePathStyle })
+	}
+	return &S3Storage{client: client, bucket: cfg.Bucket, presigner: s3.NewPresignClient(publicClient)}, nil
 }
 
 func (s *S3Storage) EnsureBucket(ctx context.Context) error {
@@ -86,7 +95,7 @@ func (s *S3Storage) Upload(ctx context.Context, file *multipart.FileHeader, fold
 		base = "upload"
 	}
 
-	filename := fmt.Sprintf("%s-%s%s", base, uuid.New().String()[:8], ext)
+	filename := fmt.Sprintf("%s-%s%s", base, uuid.New().String(), ext)
 	objectKey := fmt.Sprintf("%s/%s", strings.TrimSuffix(folder, "/"), filename)
 
 	if _, err := s.client.PutObject(ctx, &s3.PutObjectInput{
@@ -104,8 +113,7 @@ func (s *S3Storage) PresignedURL(ctx context.Context, objectKey string, ttl time
 	if objectKey == "" {
 		return "", nil
 	}
-	presigner := s3.NewPresignClient(s.client)
-	out, err := presigner.PresignGetObject(ctx, &s3.GetObjectInput{
+	out, err := s.presigner.PresignGetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(s.bucket),
 		Key:    aws.String(objectKey),
 	}, func(o *s3.PresignOptions) { o.Expires = ttl })
@@ -119,7 +127,7 @@ func (s *S3Storage) Move(ctx context.Context, srcKey, dstKey string) error {
 	if srcKey == "" || dstKey == "" {
 		return fmt.Errorf("src and dst keys are required")
 	}
-	copySource := fmt.Sprintf("%s/%s", s.bucket, srcKey)
+	copySource := url.PathEscape(s.bucket + "/" + srcKey)
 	if _, err := s.client.CopyObject(ctx, &s3.CopyObjectInput{
 		Bucket:     aws.String(s.bucket),
 		CopySource: aws.String(copySource),

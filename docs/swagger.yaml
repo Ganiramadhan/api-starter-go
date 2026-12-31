@@ -30,7 +30,6 @@ definitions:
         type: string
       new_password:
         example: newSecret123
-        maxLength: 72
         minLength: 6
         type: string
     required:
@@ -41,6 +40,7 @@ definitions:
     properties:
       email:
         example: john@example.com
+        maxLength: 255
         type: string
       name:
         example: John Doe
@@ -49,11 +49,11 @@ definitions:
         type: string
       password:
         example: password123
-        maxLength: 72
         minLength: 6
         type: string
       photo:
         example: temp/users/avatar-1a2b3c4d.png
+        maxLength: 500
         type: string
       role:
         enum:
@@ -70,6 +70,7 @@ definitions:
     properties:
       email:
         example: john@example.com
+        maxLength: 255
         type: string
       password:
         example: password123
@@ -103,6 +104,7 @@ definitions:
     properties:
       email:
         example: john@example.com
+        maxLength: 255
         type: string
       name:
         example: John Doe
@@ -111,7 +113,6 @@ definitions:
         type: string
       password:
         example: password123
-        maxLength: 72
         minLength: 6
         type: string
     required:
@@ -123,6 +124,7 @@ definitions:
     properties:
       email:
         example: jane@example.com
+        maxLength: 255
         type: string
       name:
         example: Jane Doe
@@ -131,11 +133,11 @@ definitions:
         type: string
       password:
         example: newpassword123
-        maxLength: 72
         minLength: 6
         type: string
       photo:
         example: temp/users/avatar-1a2b3c4d.png
+        maxLength: 500
         type: string
       role:
         enum:
@@ -169,6 +171,7 @@ definitions:
         type: string
       photo:
         example: users/<uuid>/avatar.png
+        maxLength: 500
         type: string
       photo_url:
         example: https://minio.local/starter/users/<uuid>/avatar.png?X-Amz-...
@@ -177,12 +180,11 @@ definitions:
         example: user
         type: string
     type: object
-host: localhost:4000
 info:
   contact:
     name: API Support
-  description: Minimal, production-ready Go API starter built with Fiber, GORM, JWT,
-    and S3-compatible object storage.
+  description: Modular Go API starter built with Fiber, GORM, JWT, and S3-compatible
+    object storage.
   termsOfService: http://swagger.io/terms/
   title: Starter Go API
   version: "1.0"
@@ -190,14 +192,21 @@ paths:
   /api/v1/admin/users:
     get:
       parameters:
+      - description: Use 2 for boolean status; default retains string status
+        in: header
+        name: X-Response-Version
+        type: string
       - default: 1
-        description: Page number
+        description: Positive page number; offset must fit an integer
         in: query
+        minimum: 1
         name: page
         type: integer
       - default: 10
-        description: Items per page
+        description: Items per page (1-100)
         in: query
+        maximum: 100
+        minimum: 1
         name: limit
         type: integer
       - description: Search by name or email
@@ -218,6 +227,22 @@ paths:
                     $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.UserResponse'
                   type: array
               type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
       security:
       - BearerAuth: []
       summary: List users (admin)
@@ -227,6 +252,10 @@ paths:
       consumes:
       - application/json
       parameters:
+      - description: Use 2 for boolean status; default retains string status
+        in: header
+        name: X-Response-Version
+        type: string
       - description: User data
         in: body
         name: request
@@ -245,8 +274,24 @@ paths:
                 data:
                   $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.UserResponse'
               type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "500":
+          description: Internal Server Error
           schema:
             $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
       security:
@@ -257,6 +302,10 @@ paths:
   /api/v1/admin/users/{id}:
     delete:
       parameters:
+      - description: Use 2 for boolean status; default retains string status
+        in: header
+        name: X-Response-Version
+        type: string
       - description: User UUID
         in: path
         name: id
@@ -269,8 +318,24 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "500":
+          description: Internal Server Error
           schema:
             $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
       security:
@@ -280,6 +345,10 @@ paths:
       - Users
     get:
       parameters:
+      - description: Use 2 for boolean status; default retains string status
+        in: header
+        name: X-Response-Version
+        type: string
       - description: User UUID
         in: path
         name: id
@@ -297,8 +366,24 @@ paths:
                 data:
                   $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.UserResponse'
               type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "500":
+          description: Internal Server Error
           schema:
             $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
       security:
@@ -310,6 +395,10 @@ paths:
       consumes:
       - application/json
       parameters:
+      - description: Use 2 for boolean status; default retains string status
+        in: header
+        name: X-Response-Version
+        type: string
       - description: User UUID
         in: path
         name: id
@@ -333,12 +422,28 @@ paths:
                 data:
                   $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.UserResponse'
               type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
         "404":
           description: Not Found
           schema:
             $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "500":
+          description: Internal Server Error
           schema:
             $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
       security:
@@ -351,6 +456,10 @@ paths:
       consumes:
       - application/json
       parameters:
+      - description: Use 2 for boolean status; default retains string status
+        in: header
+        name: X-Response-Version
+        type: string
       - description: Old + new password
         in: body
         name: request
@@ -364,8 +473,20 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "500":
+          description: Internal Server Error
           schema:
             $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
       security:
@@ -378,6 +499,10 @@ paths:
       consumes:
       - application/json
       parameters:
+      - description: Use 2 for boolean status; default retains string status
+        in: header
+        name: X-Response-Version
+        type: string
       - description: Credentials
         in: body
         name: request
@@ -396,8 +521,20 @@ paths:
                 data:
                   $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.AuthResponse'
               type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "500":
+          description: Internal Server Error
           schema:
             $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
       summary: Login
@@ -408,6 +545,10 @@ paths:
       consumes:
       - application/json
       parameters:
+      - description: Use 2 for boolean status; default retains string status
+        in: header
+        name: X-Response-Version
+        type: string
       - description: Registration data
         in: body
         name: request
@@ -426,8 +567,24 @@ paths:
                 data:
                   $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.AuthResponse'
               type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "500":
+          description: Internal Server Error
           schema:
             $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
       summary: Register a new account
@@ -435,6 +592,11 @@ paths:
       - Auth
   /api/v1/users/me:
     get:
+      parameters:
+      - description: Use 2 for boolean status; default retains string status
+        in: header
+        name: X-Response-Version
+        type: string
       produces:
       - application/json
       responses:
@@ -447,6 +609,22 @@ paths:
                 data:
                   $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.UserResponse'
               type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
       security:
       - BearerAuth: []
       summary: Get my profile
@@ -458,6 +636,10 @@ paths:
       description: Self-service profile update. The role field is silently dropped
         to prevent privilege escalation.
       parameters:
+      - description: Use 2 for boolean status; default retains string status
+        in: header
+        name: X-Response-Version
+        type: string
       - description: User data
         in: body
         name: request
@@ -476,6 +658,22 @@ paths:
                 data:
                   $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.UserResponse'
               type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
       security:
       - BearerAuth: []
       summary: Update my profile
@@ -483,6 +681,11 @@ paths:
       - Users
   /api/v1/users/me/photo:
     delete:
+      parameters:
+      - description: Use 2 for boolean status; default retains string status
+        in: header
+        name: X-Response-Version
+        type: string
       produces:
       - application/json
       responses:
@@ -495,6 +698,22 @@ paths:
                 data:
                   $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.UserResponse'
               type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
       security:
       - BearerAuth: []
       summary: Delete my photo
@@ -504,10 +723,14 @@ paths:
     post:
       consumes:
       - multipart/form-data
-      description: Uploads an image to temp/users/. Returns the object key — pass
-        it as `photo` to PUT /users/me (or admin Create/Update) to attach it to a
-        user.
+      description: Uploads a content-verified image to temp/users/{current-user-id}/.
+        Returns the object key — pass it as `photo` to PUT /users/me (or admin Create/Update)
+        to attach it to a user.
       parameters:
+      - description: Use 2 for boolean status; default retains string status
+        in: header
+        name: X-Response-Version
+        type: string
       - description: Image file (jpeg/png/webp, max 5MB)
         in: formData
         name: image
@@ -529,6 +752,14 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -538,6 +769,50 @@ paths:
       summary: Upload user photo
       tags:
       - Users
+  /health:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+      summary: Legacy dependency health
+      tags:
+      - Health
+  /healthz:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+      summary: Process liveness
+      tags:
+      - Health
+  /readyz:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
+      summary: Database readiness
+      tags:
+      - Health
 schemes:
 - http
 - https

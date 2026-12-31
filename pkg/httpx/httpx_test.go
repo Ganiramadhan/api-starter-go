@@ -121,3 +121,56 @@ func TestUserID_AndRole_WithLocals(t *testing.T) {
 		t.Errorf("status = %d", resp.StatusCode)
 	}
 }
+
+func TestStrictJSON(t *testing.T) {
+	app := fiber.New()
+	app.Post("/", func(c *fiber.Ctx) error {
+		var body bindBody
+		if err := Bind(c, validator.New(), &body); err != nil {
+			return err
+		}
+		return OK(c, "OK", body)
+	})
+	for _, tc := range []struct {
+		body, content string
+		status        int
+	}{
+		{`{"name":"Jane"} {}`, "application/json", 400},
+		{`{"name":"Jane","extra":1}`, "application/json", 400},
+		{`null`, "application/json", 400},
+		{`name=Jane`, "application/x-www-form-urlencoded", 415},
+		{`{"name":"Jane"}`, "application/json; charset=utf-8", 200},
+	} {
+		req := httptest.NewRequest("POST", "/", strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", tc.content)
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != tc.status {
+			t.Errorf("%s: got %d want %d", tc.body, resp.StatusCode, tc.status)
+		}
+	}
+}
+
+func TestPaginationBounds(t *testing.T) {
+	app := fiber.New()
+	app.Get("/", func(c *fiber.Ctx) error {
+		_, _, err := Pagination(c)
+		if err != nil {
+			return err
+		}
+		return c.SendStatus(200)
+	})
+	for _, q := range []string{"page=", "page=0", "page=-1", "page=x", "limit=101", "limit=0", "limit=", "page=9223372036854775807&limit=100"} {
+		resp, err := app.Test(httptest.NewRequest("GET", "/?"+q, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 400 {
+			t.Errorf("accepted %s", q)
+		}
+	}
+}

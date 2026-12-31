@@ -29,7 +29,7 @@ Jenkinsfile
 .DS_Store
 Thumbs.db
 
-# Secrets — Dockerfile copies envs/ but never the real .env
+# Secrets
 envs/.env
 .env
 

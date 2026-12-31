@@ -47,12 +47,12 @@ func (m *Manager) Validate(tokenString string) (*Claims, error) {
 			return nil, errors.New("unexpected signing method")
 		}
 		return m.secret, nil
-	}, jwtlib.WithValidMethods([]string{jwtlib.SigningMethodHS256.Alg()}))
+	}, jwtlib.WithExpirationRequired(), jwtlib.WithValidMethods([]string{jwtlib.SigningMethodHS256.Alg()}))
 	if err != nil {
 		return nil, err
 	}
 	claims, ok := token.Claims.(*Claims)
-	if !ok || !token.Valid {
+	if !ok || !token.Valid || claims.UserID == uuid.Nil {
 		return nil, errors.New("invalid token")
 	}
 	return claims, nil

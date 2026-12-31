@@ -34,16 +34,25 @@ const docTemplate = `{
                 "summary": "List users (admin)",
                 "parameters": [
                     {
+                        "type": "string",
+                        "description": "Use 2 for boolean status; default retains string status",
+                        "name": "X-Response-Version",
+                        "in": "header"
+                    },
+                    {
+                        "minimum": 1,
                         "type": "integer",
                         "default": 1,
-                        "description": "Page number",
+                        "description": "Positive page number; offset must fit an integer",
                         "name": "page",
                         "in": "query"
                     },
                     {
+                        "maximum": 100,
+                        "minimum": 1,
                         "type": "integer",
                         "default": 10,
-                        "description": "Items per page",
+                        "description": "Items per page (1-100)",
                         "name": "limit",
                         "in": "query"
                     },
@@ -75,6 +84,30 @@ const docTemplate = `{
                                 }
                             ]
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
                     }
                 }
             },
@@ -95,6 +128,12 @@ const docTemplate = `{
                 ],
                 "summary": "Create user (admin)",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Use 2 for boolean status; default retains string status",
+                        "name": "X-Response-Version",
+                        "in": "header"
+                    },
                     {
                         "description": "User data",
                         "name": "request",
@@ -124,8 +163,32 @@ const docTemplate = `{
                             ]
                         }
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
                         }
@@ -148,6 +211,12 @@ const docTemplate = `{
                 ],
                 "summary": "Get user by ID (admin)",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Use 2 for boolean status; default retains string status",
+                        "name": "X-Response-Version",
+                        "in": "header"
+                    },
                     {
                         "type": "string",
                         "description": "User UUID",
@@ -175,8 +244,32 @@ const docTemplate = `{
                             ]
                         }
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
                         }
@@ -200,6 +293,12 @@ const docTemplate = `{
                 ],
                 "summary": "Update user (admin)",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Use 2 for boolean status; default retains string status",
+                        "name": "X-Response-Version",
+                        "in": "header"
+                    },
                     {
                         "type": "string",
                         "description": "User UUID",
@@ -236,6 +335,18 @@ const docTemplate = `{
                             ]
                         }
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
                         "schema": {
@@ -244,6 +355,18 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
                         }
@@ -266,6 +389,12 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "Use 2 for boolean status; default retains string status",
+                        "name": "X-Response-Version",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
                         "description": "User UUID",
                         "name": "id",
                         "in": "path",
@@ -279,8 +408,32 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
                         }
@@ -307,6 +460,12 @@ const docTemplate = `{
                 "summary": "Change my password",
                 "parameters": [
                     {
+                        "type": "string",
+                        "description": "Use 2 for boolean status; default retains string status",
+                        "name": "X-Response-Version",
+                        "in": "header"
+                    },
+                    {
                         "description": "Old + new password",
                         "name": "request",
                         "in": "body",
@@ -323,8 +482,26 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
                         }
@@ -345,6 +522,12 @@ const docTemplate = `{
                 ],
                 "summary": "Login",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Use 2 for boolean status; default retains string status",
+                        "name": "X-Response-Version",
+                        "in": "header"
+                    },
                     {
                         "description": "Credentials",
                         "name": "request",
@@ -374,8 +557,26 @@ const docTemplate = `{
                             ]
                         }
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
                         }
@@ -396,6 +597,12 @@ const docTemplate = `{
                 ],
                 "summary": "Register a new account",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Use 2 for boolean status; default retains string status",
+                        "name": "X-Response-Version",
+                        "in": "header"
+                    },
                     {
                         "description": "Registration data",
                         "name": "request",
@@ -425,8 +632,32 @@ const docTemplate = `{
                             ]
                         }
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
                         }
@@ -448,6 +679,14 @@ const docTemplate = `{
                     "Users"
                 ],
                 "summary": "Get my profile",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Use 2 for boolean status; default retains string status",
+                        "name": "X-Response-Version",
+                        "in": "header"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -465,6 +704,30 @@ const docTemplate = `{
                                     }
                                 }
                             ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
                         }
                     }
                 }
@@ -487,6 +750,12 @@ const docTemplate = `{
                 ],
                 "summary": "Update my profile",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Use 2 for boolean status; default retains string status",
+                        "name": "X-Response-Version",
+                        "in": "header"
+                    },
                     {
                         "description": "User data",
                         "name": "request",
@@ -515,6 +784,30 @@ const docTemplate = `{
                                 }
                             ]
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
                     }
                 }
             }
@@ -533,6 +826,14 @@ const docTemplate = `{
                     "Users"
                 ],
                 "summary": "Delete my photo",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Use 2 for boolean status; default retains string status",
+                        "name": "X-Response-Version",
+                        "in": "header"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -551,6 +852,30 @@ const docTemplate = `{
                                 }
                             ]
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
                     }
                 }
             }
@@ -562,7 +887,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Uploads an image to temp/users/. Returns the object key — pass it as ` + "`" + `photo` + "`" + ` to PUT /users/me (or admin Create/Update) to attach it to a user.",
+                "description": "Uploads a content-verified image to temp/users/{current-user-id}/. Returns the object key — pass it as ` + "`" + `photo` + "`" + ` to PUT /users/me (or admin Create/Update) to attach it to a user.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -574,6 +899,12 @@ const docTemplate = `{
                 ],
                 "summary": "Upload user photo",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Use 2 for boolean status; default retains string status",
+                        "name": "X-Response-Version",
+                        "in": "header"
+                    },
                     {
                         "type": "file",
                         "description": "Image file (jpeg/png/webp, max 5MB)",
@@ -607,8 +938,89 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/health": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Legacy dependency health",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/healthz": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Process liveness",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/readyz": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Database readiness",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
                         }
@@ -664,7 +1076,6 @@ const docTemplate = `{
                 },
                 "new_password": {
                     "type": "string",
-                    "maxLength": 72,
                     "minLength": 6,
                     "example": "newSecret123"
                 }
@@ -680,6 +1091,7 @@ const docTemplate = `{
             "properties": {
                 "email": {
                     "type": "string",
+                    "maxLength": 255,
                     "example": "john@example.com"
                 },
                 "name": {
@@ -690,12 +1102,12 @@ const docTemplate = `{
                 },
                 "password": {
                     "type": "string",
-                    "maxLength": 72,
                     "minLength": 6,
                     "example": "password123"
                 },
                 "photo": {
                     "type": "string",
+                    "maxLength": 500,
                     "example": "temp/users/avatar-1a2b3c4d.png"
                 },
                 "role": {
@@ -717,6 +1129,7 @@ const docTemplate = `{
             "properties": {
                 "email": {
                     "type": "string",
+                    "maxLength": 255,
                     "example": "john@example.com"
                 },
                 "password": {
@@ -764,6 +1177,7 @@ const docTemplate = `{
             "properties": {
                 "email": {
                     "type": "string",
+                    "maxLength": 255,
                     "example": "john@example.com"
                 },
                 "name": {
@@ -774,7 +1188,6 @@ const docTemplate = `{
                 },
                 "password": {
                     "type": "string",
-                    "maxLength": 72,
                     "minLength": 6,
                     "example": "password123"
                 }
@@ -785,6 +1198,7 @@ const docTemplate = `{
             "properties": {
                 "email": {
                     "type": "string",
+                    "maxLength": 255,
                     "example": "jane@example.com"
                 },
                 "name": {
@@ -795,12 +1209,12 @@ const docTemplate = `{
                 },
                 "password": {
                     "type": "string",
-                    "maxLength": 72,
                     "minLength": 6,
                     "example": "newpassword123"
                 },
                 "photo": {
                     "type": "string",
+                    "maxLength": 500,
                     "example": "temp/users/avatar-1a2b3c4d.png"
                 },
                 "role": {
@@ -847,6 +1261,7 @@ const docTemplate = `{
                 },
                 "photo": {
                     "type": "string",
+                    "maxLength": 500,
                     "example": "users/\u003cuuid\u003e/avatar.png"
                 },
                 "photo_url": {
@@ -873,11 +1288,11 @@ const docTemplate = `{
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
 	Version:          "1.0",
-	Host:             "localhost:4000",
+	Host:             "",
 	BasePath:         "/",
 	Schemes:          []string{"http", "https"},
 	Title:            "Starter Go API",
-	Description:      "Minimal, production-ready Go API starter built with Fiber, GORM, JWT, and S3-compatible object storage.",
+	Description:      "Modular Go API starter built with Fiber, GORM, JWT, and S3-compatible object storage.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",
