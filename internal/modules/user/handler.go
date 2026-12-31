@@ -1,8 +1,10 @@
 package user
 
 import (
+	"io"
 	"net/http"
-	"strconv"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/ganiramadhan/starter-go/internal/constants"
@@ -27,6 +29,11 @@ func NewHandler(s Service, st storage.Storage, v *validator.Validator) *Handler 
 // @Summary   Get my profile
 // @Tags      Users
 // @Produce   json
+// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
+// @Failure 400 {object} dto.APIResponse
+// @Failure 401 {object} dto.APIResponse
+// @Failure 422 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
 // @Success   200  {object}  dto.APIResponse{data=dto.UserResponse}
 // @Security  BearerAuth
 // @Router    /api/v1/users/me [get]
@@ -35,7 +42,7 @@ func (h *Handler) Me(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	u, err := h.service.Get(c.Context(), uid)
+	u, err := h.service.Get(c.UserContext(), uid)
 	if err != nil {
 		return err
 	}
@@ -48,6 +55,11 @@ func (h *Handler) Me(c *fiber.Ctx) error {
 // @Tags      Users
 // @Accept    json
 // @Produce   json
+// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
+// @Failure 400 {object} dto.APIResponse
+// @Failure 401 {object} dto.APIResponse
+// @Failure 422 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
 // @Param     request  body  dto.UpdateUserRequest  true  "User data"
 // @Success   200  {object}  dto.APIResponse{data=dto.UserResponse}
 // @Security  BearerAuth
@@ -62,7 +74,10 @@ func (h *Handler) UpdateMe(c *fiber.Ctx) error {
 		return err
 	}
 	req.Role = "" // prevent self-elevation
-	u, err := h.service.Update(c.Context(), uid, req)
+	if req.Photo != "" && (path.Clean(req.Photo) != req.Photo || (!strings.HasPrefix(req.Photo, "temp/users/"+uid.String()+"/") && !strings.HasPrefix(req.Photo, "users/"+uid.String()+"/"))) {
+		return fiber.NewError(400, "Photo must belong to the current user")
+	}
+	u, err := h.service.Update(c.UserContext(), uid, req)
 	if err != nil {
 		return err
 	}
@@ -71,10 +86,15 @@ func (h *Handler) UpdateMe(c *fiber.Ctx) error {
 
 // UploadPhoto godoc
 // @Summary   Upload user photo
-// @Description Uploads an image to temp/users/. Returns the object key — pass it as `photo` to PUT /users/me (or admin Create/Update) to attach it to a user.
+// @Description Uploads a content-verified image to temp/users/{current-user-id}/. Returns the object key — pass it as `photo` to PUT /users/me (or admin Create/Update) to attach it to a user.
 // @Tags      Users
 // @Accept    multipart/form-data
 // @Produce   json
+// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
+// @Failure 400 {object} dto.APIResponse
+// @Failure 401 {object} dto.APIResponse
+// @Failure 422 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
 // @Param     image  formData  file  true  "Image file (jpeg/png/webp, max 5MB)"
 // @Success   200  {object}  dto.APIResponse{data=dto.UploadResponse}
 // @Failure   400  {object}  dto.APIResponse
@@ -82,28 +102,44 @@ func (h *Handler) UpdateMe(c *fiber.Ctx) error {
 // @Security  BearerAuth
 // @Router    /api/v1/users/upload-photo [post]
 func (h *Handler) UploadPhoto(c *fiber.Ctx) error {
+	uid, err := httpx.UserID(c)
+	if err != nil {
+		return err
+	}
 	file, err := c.FormFile("image")
 	if err != nil {
 		return fiber.NewError(http.StatusBadRequest, constants.ErrImageRequired)
 	}
 
-	allowed := map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true}
-	if !allowed[file.Header.Get("Content-Type")] {
-		return fiber.NewError(http.StatusBadRequest, constants.ErrInvalidFileType)
-	}
 	if file.Size > constants.MaxUploadSize {
-		return fiber.NewError(http.StatusBadRequest, constants.ErrFileTooLarge)
+		return fiber.NewError(413, constants.ErrFileTooLarge)
 	}
-
-	ctx := c.Context()
-	key, err := h.storage.Upload(ctx, file, "temp/users")
+	src, err := file.Open()
 	if err != nil {
-		return fiber.NewError(http.StatusInternalServerError, constants.ErrUploadFailed+": "+err.Error())
+		return fiber.NewError(400, constants.ErrInvalidFileType)
+	}
+	header := make([]byte, 512)
+	n, readErr := src.Read(header)
+	_ = src.Close()
+	if readErr != nil && readErr != io.EOF {
+		return fiber.NewError(400, constants.ErrInvalidFileType)
+	}
+	contentType := http.DetectContentType(header[:n])
+	allowed := map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true}
+	if !allowed[contentType] {
+		return fiber.NewError(400, constants.ErrInvalidFileType)
+	}
+	file.Header.Set("Content-Type", contentType)
+
+	ctx := c.UserContext()
+	key, err := h.storage.Upload(ctx, file, "temp/users/"+uid.String())
+	if err != nil {
+		return fiber.NewError(http.StatusInternalServerError, constants.ErrUploadFailed)
 	}
 
 	preview, err := h.storage.PresignedURL(ctx, key, 7*24*time.Hour)
 	if err != nil {
-		return fiber.NewError(http.StatusInternalServerError, constants.ErrPreviewFailed+": "+err.Error())
+		return fiber.NewError(http.StatusInternalServerError, constants.ErrPreviewFailed)
 	}
 
 	return httpx.OK(c, constants.MsgUploadImage, dto.UploadResponse{
@@ -117,6 +153,11 @@ func (h *Handler) UploadPhoto(c *fiber.Ctx) error {
 // @Summary   Delete my photo
 // @Tags      Users
 // @Produce   json
+// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
+// @Failure 400 {object} dto.APIResponse
+// @Failure 401 {object} dto.APIResponse
+// @Failure 422 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
 // @Success   200  {object}  dto.APIResponse{data=dto.UserResponse}
 // @Security  BearerAuth
 // @Router    /api/v1/users/me/photo [delete]
@@ -125,7 +166,7 @@ func (h *Handler) DeleteMyPhoto(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	u, err := h.service.DeletePhoto(c.Context(), uid)
+	u, err := h.service.DeletePhoto(c.UserContext(), uid)
 	if err != nil {
 		return err
 	}
@@ -136,20 +177,27 @@ func (h *Handler) DeleteMyPhoto(c *fiber.Ctx) error {
 // @Summary   List users (admin)
 // @Tags      Users
 // @Produce   json
-// @Param     page   query  int     false  "Page number"     default(1)
-// @Param     limit  query  int     false  "Items per page"  default(10)
+// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
+// @Failure 400 {object} dto.APIResponse
+// @Failure 401 {object} dto.APIResponse
+// @Failure 422 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
+// @Param     page   query  int     false  "Positive page number; offset must fit an integer" default(1) minimum(1)
+// @Param     limit  query  int     false  "Items per page (1-100)" default(10) minimum(1) maximum(100)
 // @Param     search query  string  false  "Search by name or email"
 // @Success   200  {object}  dto.APIResponse{data=[]dto.UserResponse}
 // @Security  BearerAuth
 // @Router    /api/v1/admin/users [get]
 func (h *Handler) List(c *fiber.Ctx) error {
-	page, _ := strconv.Atoi(c.Query("page", "1"))
-	limit, _ := strconv.Atoi(c.Query("limit", "10"))
+	page, limit, err := httpx.Pagination(c)
+	if err != nil {
+		return err
+	}
 	search := c.Query("search")
 	if search == "" {
 		search = c.Query("q")
 	}
-	users, meta, err := h.service.List(c.Context(), page, limit, search)
+	users, meta, err := h.service.List(c.UserContext(), page, limit, search)
 	if err != nil {
 		return err
 	}
@@ -160,6 +208,11 @@ func (h *Handler) List(c *fiber.Ctx) error {
 // @Summary   Get user by ID (admin)
 // @Tags      Users
 // @Produce   json
+// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
+// @Failure 400 {object} dto.APIResponse
+// @Failure 401 {object} dto.APIResponse
+// @Failure 422 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
 // @Param     id   path  string  true  "User UUID"
 // @Success   200  {object}  dto.APIResponse{data=dto.UserResponse}
 // @Failure   404  {object}  dto.APIResponse
@@ -170,7 +223,7 @@ func (h *Handler) Get(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	u, err := h.service.Get(c.Context(), id)
+	u, err := h.service.Get(c.UserContext(), id)
 	if err != nil {
 		return err
 	}
@@ -182,6 +235,11 @@ func (h *Handler) Get(c *fiber.Ctx) error {
 // @Tags      Users
 // @Accept    json
 // @Produce   json
+// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
+// @Failure 400 {object} dto.APIResponse
+// @Failure 401 {object} dto.APIResponse
+// @Failure 422 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
 // @Param     request  body  dto.CreateUserRequest  true  "User data"
 // @Success   201  {object}  dto.APIResponse{data=dto.UserResponse}
 // @Failure   409  {object}  dto.APIResponse
@@ -192,7 +250,7 @@ func (h *Handler) Create(c *fiber.Ctx) error {
 	if err := httpx.Bind(c, h.validator, &req); err != nil {
 		return err
 	}
-	u, err := h.service.Create(c.Context(), req)
+	u, err := h.service.Create(c.UserContext(), req)
 	if err != nil {
 		return err
 	}
@@ -204,6 +262,11 @@ func (h *Handler) Create(c *fiber.Ctx) error {
 // @Tags      Users
 // @Accept    json
 // @Produce   json
+// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
+// @Failure 400 {object} dto.APIResponse
+// @Failure 401 {object} dto.APIResponse
+// @Failure 422 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
 // @Param     id       path  string                 true  "User UUID"
 // @Param     request  body  dto.UpdateUserRequest  true  "User data"
 // @Success   200  {object}  dto.APIResponse{data=dto.UserResponse}
@@ -220,7 +283,7 @@ func (h *Handler) Update(c *fiber.Ctx) error {
 	if err := httpx.Bind(c, h.validator, &req); err != nil {
 		return err
 	}
-	u, err := h.service.Update(c.Context(), id, req)
+	u, err := h.service.Update(c.UserContext(), id, req)
 	if err != nil {
 		return err
 	}
@@ -231,6 +294,11 @@ func (h *Handler) Update(c *fiber.Ctx) error {
 // @Summary   Delete user (admin)
 // @Tags      Users
 // @Produce   json
+// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
+// @Failure 400 {object} dto.APIResponse
+// @Failure 401 {object} dto.APIResponse
+// @Failure 422 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
 // @Param     id   path  string  true  "User UUID"
 // @Success   200  {object}  dto.APIResponse
 // @Failure   404  {object}  dto.APIResponse
@@ -241,7 +309,7 @@ func (h *Handler) Delete(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if err := h.service.Delete(c.Context(), id); err != nil {
+	if err := h.service.Delete(c.UserContext(), id); err != nil {
 		return err
 	}
 	return httpx.OK(c, constants.MsgDeleteUser, nil)

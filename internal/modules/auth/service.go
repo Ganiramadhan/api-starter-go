@@ -27,8 +27,8 @@ func NewService(users user.Repository, j *jwt.Manager) Service {
 	return &service{users: users, jwt: j}
 }
 
-func (s *service) Login(_ context.Context, req dto.LoginRequest) (*dto.AuthResponse, error) {
-	u, err := s.users.FindByEmail(req.Email)
+func (s *service) Login(ctx context.Context, req dto.LoginRequest) (*dto.AuthResponse, error) {
+	u, err := s.users.FindByEmail(ctx, req.Email)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return nil, domain.ErrInvalidCredentials
@@ -48,8 +48,10 @@ func (s *service) Login(_ context.Context, req dto.LoginRequest) (*dto.AuthRespo
 	}, nil
 }
 
-func (s *service) Register(_ context.Context, req dto.RegisterRequest) (*dto.AuthResponse, error) {
-	if existing, _ := s.users.FindByEmail(req.Email); existing != nil {
+func (s *service) Register(ctx context.Context, req dto.RegisterRequest) (*dto.AuthResponse, error) {
+	if existing, err := s.users.FindByEmail(ctx, req.Email); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return nil, err
+	} else if existing != nil {
 		return nil, domain.ErrAlreadyExists
 	}
 	hashed, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
@@ -62,7 +64,7 @@ func (s *service) Register(_ context.Context, req dto.RegisterRequest) (*dto.Aut
 		Password: string(hashed),
 		Role:     "user",
 	}
-	if err := s.users.Create(&u); err != nil {
+	if err := s.users.Create(ctx, &u); err != nil {
 		return nil, err
 	}
 	token, err := s.jwt.Generate(u.ID, u.Email, u.Role)
@@ -75,8 +77,8 @@ func (s *service) Register(_ context.Context, req dto.RegisterRequest) (*dto.Aut
 	}, nil
 }
 
-func (s *service) ChangePassword(_ context.Context, userID uuid.UUID, req dto.ChangePasswordRequest) error {
-	u, err := s.users.FindByID(userID)
+func (s *service) ChangePassword(ctx context.Context, userID uuid.UUID, req dto.ChangePasswordRequest) error {
+	u, err := s.users.FindByID(ctx, userID)
 	if err != nil {
 		return err
 	}
@@ -88,5 +90,5 @@ func (s *service) ChangePassword(_ context.Context, userID uuid.UUID, req dto.Ch
 		return err
 	}
 	u.Password = string(hashed)
-	return s.users.Update(u)
+	return s.users.Update(ctx, u)
 }

@@ -3,6 +3,8 @@ package database
 import (
 	"context"
 	"fmt"
+	"net"
+	"net/url"
 	"time"
 
 	"gorm.io/driver/postgres"
@@ -23,18 +25,21 @@ type Config struct {
 }
 
 func Connect(cfg Config) (*gorm.DB, error) {
-	dsn := fmt.Sprintf(
-		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
-		cfg.Host, cfg.Port, cfg.User, cfg.Password, cfg.Name, cfg.SSLMode,
-	)
+	uri := &url.URL{Scheme: "postgres", User: url.UserPassword(cfg.User, cfg.Password), Host: net.JoinHostPort(cfg.Host, cfg.Port), Path: "/" + cfg.Name}
+	query := uri.Query()
+	query.Set("sslmode", cfg.SSLMode)
+	query.Set("connect_timeout", "5")
+	uri.RawQuery = query.Encode()
+	dsn := uri.String()
 
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-		Logger:                                   gormlogger.Default.LogMode(gormlogger.Warn),
+		Logger:                                   gormlogger.Default.LogMode(gormlogger.Silent),
 		DisableForeignKeyConstraintWhenMigrating: true,
 		PrepareStmt:                              true,
+		DisableAutomaticPing:                     true,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("open postgres: %w", err)
+		return nil, fmt.Errorf("open postgres failed")
 	}
 
 	sqlDB, err := db.DB()
@@ -48,7 +53,8 @@ func Connect(cfg Config) (*gorm.DB, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := sqlDB.PingContext(ctx); err != nil {
-		return nil, fmt.Errorf("ping postgres: %w", err)
+		_ = sqlDB.Close()
+		return nil, fmt.Errorf("ping postgres failed")
 	}
 	return db, nil
 }
@@ -61,7 +67,9 @@ func Ping(db *gorm.DB) error {
 	if err != nil {
 		return err
 	}
-	return sqlDB.Ping()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return sqlDB.PingContext(ctx)
 }
 
 func Close(db *gorm.DB) error {

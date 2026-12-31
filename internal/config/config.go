@@ -1,10 +1,12 @@
 package config
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -20,8 +22,12 @@ type Config struct {
 }
 
 type AppConfig struct {
-	Port string
-	Env  string
+	Port            string
+	Env             string
+	RequestTimeout  time.Duration
+	ShutdownTimeout time.Duration
+	AutoMigrate     bool
+	SwaggerEnabled  bool
 }
 
 type DatabaseConfig struct {
@@ -54,12 +60,13 @@ type CORSConfig struct {
 }
 
 type S3Config struct {
-	AccessKey    string
-	SecretKey    string
-	Region       string
-	Endpoint     string
-	Bucket       string
-	UsePathStyle bool
+	AccessKey      string
+	SecretKey      string
+	Region         string
+	Endpoint       string
+	PublicEndpoint string
+	Bucket         string
+	UsePathStyle   bool
 }
 
 func Load() *Config {
@@ -74,8 +81,12 @@ func Load() *Config {
 
 	return &Config{
 		App: AppConfig{
-			Port: mustGetEnv("APP_PORT"),
-			Env:  mustGetEnv("APP_ENV"),
+			Port:            mustGetEnv("APP_PORT"),
+			Env:             mustGetEnv("APP_ENV"),
+			RequestTimeout:  durationEnv("REQUEST_TIMEOUT", 10*time.Second),
+			ShutdownTimeout: durationEnv("SHUTDOWN_TIMEOUT", 10*time.Second),
+			AutoMigrate:     boolEnv("DB_AUTO_MIGRATE", true),
+			SwaggerEnabled:  boolEnv("SWAGGER_ENABLED", true),
 		},
 		Database: DatabaseConfig{
 			Host:            mustGetEnv("DB_HOST"),
@@ -100,15 +111,16 @@ func Load() *Config {
 			TTL:    time.Duration(jwtTTLHours) * time.Hour,
 		},
 		CORS: CORSConfig{
-			AllowOrigins: mustGetEnv("CORS_ORIGINS"),
+			AllowOrigins: os.Getenv("CORS_ORIGINS"),
 		},
 		S3: S3Config{
-			AccessKey:    mustGetEnv("AWS_ACCESS_KEY_ID"),
-			SecretKey:    mustGetEnv("AWS_SECRET_ACCESS_KEY"),
-			Region:       mustGetEnv("AWS_DEFAULT_REGION"),
-			Endpoint:     os.Getenv("AWS_ENDPOINT"),
-			Bucket:       mustGetEnv("AWS_BUCKET"),
-			UsePathStyle: os.Getenv("AWS_USE_PATH_STYLE_ENDPOINT") == "true",
+			AccessKey:      mustGetEnv("AWS_ACCESS_KEY_ID"),
+			SecretKey:      mustGetEnv("AWS_SECRET_ACCESS_KEY"),
+			Region:         mustGetEnv("AWS_DEFAULT_REGION"),
+			Endpoint:       os.Getenv("AWS_ENDPOINT"),
+			PublicEndpoint: os.Getenv("AWS_PUBLIC_ENDPOINT"),
+			Bucket:         mustGetEnv("AWS_BUCKET"),
+			UsePathStyle:   boolEnv("AWS_USE_PATH_STYLE_ENDPOINT", false),
 		},
 	}
 }
@@ -161,4 +173,56 @@ func mustGetEnvInt(key string) int {
 		log.Fatalf("config: invalid integer value for %s: %q", key, v)
 	}
 	return n
+}
+
+// Validate rejects invalid limits before resources or listeners are opened.
+func (c *Config) Validate() error {
+	for _, port := range []string{c.App.Port, c.Database.Port, c.Redis.Port} {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return fmt.Errorf("config: invalid port")
+		}
+	}
+	if c.Database.MaxOpenConns < 1 || c.Database.MaxIdleConns < 0 || c.Database.MaxIdleConns > c.Database.MaxOpenConns || c.Database.ConnMaxLifetime <= 0 {
+		return fmt.Errorf("config: invalid database pool limits")
+	}
+	if c.Redis.DB < 0 || c.Redis.PoolSize < 1 {
+		return fmt.Errorf("config: invalid redis settings")
+	}
+	if c.JWT.TTL <= 0 || len(c.JWT.Secret) < 32 {
+		return fmt.Errorf("config: JWT_SECRET must contain at least 32 bytes and JWT_TTL_HOURS must be positive")
+	}
+	if c.App.RequestTimeout <= 0 || c.App.ShutdownTimeout <= 0 {
+		return fmt.Errorf("config: timeouts must be positive")
+	}
+	for _, value := range []string{c.App.Env, c.Database.Host, c.Database.User, c.Database.Name, c.S3.Region, c.S3.Bucket} {
+		if strings.TrimSpace(value) == "" {
+			return fmt.Errorf("config: required setting is empty")
+		}
+	}
+	return nil
+}
+
+func durationEnv(key string, fallback time.Duration) time.Duration {
+	value, ok := os.LookupEnv(key)
+	if !ok {
+		return fallback
+	}
+	duration, err := time.ParseDuration(value)
+	if err != nil {
+		log.Fatalf("config: invalid duration for %s", key)
+	}
+	return duration
+}
+
+func boolEnv(key string, fallback bool) bool {
+	value, ok := os.LookupEnv(key)
+	if !ok {
+		return fallback
+	}
+	b, err := strconv.ParseBool(value)
+	if err != nil {
+		log.Fatalf("config: invalid boolean for %s", key)
+	}
+	return b
 }

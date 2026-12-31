@@ -3,7 +3,6 @@ package database
 import (
 	"fmt"
 
-	"github.com/ganiramadhan/starter-go/internal/domain"
 	"gorm.io/gorm"
 )
 
@@ -13,7 +12,7 @@ func Migrate(db *gorm.DB) error {
 	}
 
 	if err := db.AutoMigrate(
-		&domain.User{},
+		&UserModel{},
 	); err != nil {
 		return fmt.Errorf("auto migrate: %w", err)
 	}

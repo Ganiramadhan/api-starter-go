@@ -13,10 +13,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Fakes
-// ─────────────────────────────────────────────────────────────────────────────
-
 type fakeRepo struct {
 	users     map[uuid.UUID]*domain.User
 	updateErr error
@@ -25,7 +21,7 @@ type fakeRepo struct {
 
 func newFakeRepo() *fakeRepo { return &fakeRepo{users: map[uuid.UUID]*domain.User{}} }
 
-func (r *fakeRepo) FindAll(page, limit int, search string) ([]domain.User, int64, error) {
+func (r *fakeRepo) FindAll(_ context.Context, page, limit int, search string) ([]domain.User, int64, error) {
 	out := make([]domain.User, 0, len(r.users))
 	for _, u := range r.users {
 		if search == "" || strings.Contains(u.Name, search) || strings.Contains(u.Email, search) {
@@ -35,7 +31,7 @@ func (r *fakeRepo) FindAll(page, limit int, search string) ([]domain.User, int64
 	return out, int64(len(out)), nil
 }
 
-func (r *fakeRepo) FindByID(id uuid.UUID) (*domain.User, error) {
+func (r *fakeRepo) FindByID(_ context.Context, id uuid.UUID) (*domain.User, error) {
 	if u, ok := r.users[id]; ok {
 		copy := *u
 		return &copy, nil
@@ -43,7 +39,7 @@ func (r *fakeRepo) FindByID(id uuid.UUID) (*domain.User, error) {
 	return nil, domain.ErrNotFound
 }
 
-func (r *fakeRepo) FindByEmail(email string) (*domain.User, error) {
+func (r *fakeRepo) FindByEmail(_ context.Context, email string) (*domain.User, error) {
 	for _, u := range r.users {
 		if u.Email == email {
 			copy := *u
@@ -53,7 +49,7 @@ func (r *fakeRepo) FindByEmail(email string) (*domain.User, error) {
 	return nil, domain.ErrNotFound
 }
 
-func (r *fakeRepo) Create(u *domain.User) error {
+func (r *fakeRepo) Create(_ context.Context, u *domain.User) error {
 	if r.createErr != nil {
 		return r.createErr
 	}
@@ -65,7 +61,7 @@ func (r *fakeRepo) Create(u *domain.User) error {
 	return nil
 }
 
-func (r *fakeRepo) Update(u *domain.User) error {
+func (r *fakeRepo) Update(_ context.Context, u *domain.User) error {
 	if r.updateErr != nil {
 		return r.updateErr
 	}
@@ -74,7 +70,7 @@ func (r *fakeRepo) Update(u *domain.User) error {
 	return nil
 }
 
-func (r *fakeRepo) Delete(id uuid.UUID) error {
+func (r *fakeRepo) Delete(_ context.Context, id uuid.UUID) error {
 	delete(r.users, id)
 	return nil
 }
@@ -121,10 +117,6 @@ func (s *fakeStorage) Delete(ctx context.Context, key string) error {
 	delete(s.objects, key)
 	return nil
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Tests
-// ─────────────────────────────────────────────────────────────────────────────
 
 func newSvc() (*fakeRepo, *fakeStorage, Service) {
 	repo := newFakeRepo()
@@ -279,5 +271,20 @@ func TestService_List_DefaultsAndSearch(t *testing.T) {
 	}
 	if meta.Page != 1 || meta.Limit != 10 {
 		t.Errorf("defaults wrong: page=%d limit=%d", meta.Page, meta.Limit)
+	}
+}
+
+func TestDeletePhotoPreservesObjectOnDatabaseFailure(t *testing.T) {
+	repo, st, svc := newSvc()
+	id := uuid.New()
+	key := "users/" + id.String() + "/photo.png"
+	repo.users[id] = &domain.User{ID: id, Photo: key}
+	st.put(key)
+	repo.updateErr = errors.New("database unavailable")
+	if _, err := svc.DeletePhoto(context.Background(), id); err == nil {
+		t.Fatal("expected database failure")
+	}
+	if !st.has(key) || repo.users[id].Photo != key {
+		t.Fatal("failed update removed the existing photo")
 	}
 }

@@ -99,3 +99,15 @@ func TestManager_Validate_RejectsMalformed(t *testing.T) {
 		t.Fatal("expected error for garbage token")
 	}
 }
+
+func TestRejectTokenWithoutExpiry(t *testing.T) {
+	manager := New("test-secret", time.Hour)
+	token := jwtlib.NewWithClaims(jwtlib.SigningMethodHS256, Claims{UserID: uuid.New()})
+	signed, err := token.SignedString([]byte("test-secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Validate(signed); err == nil {
+		t.Fatal("accepted token without expiry")
+	}
+}

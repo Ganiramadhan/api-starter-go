@@ -22,6 +22,11 @@ func NewHandler(s Service, v *validator.Validator) *Handler {
 // @Tags      Auth
 // @Accept    json
 // @Produce   json
+// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
+// @Failure 400 {object} dto.APIResponse
+// @Failure 401 {object} dto.APIResponse
+// @Failure 422 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
 // @Param     request  body  dto.LoginRequest  true  "Credentials"
 // @Success   200  {object}  dto.APIResponse{data=dto.AuthResponse}
 // @Failure   401  {object}  dto.APIResponse
@@ -31,7 +36,7 @@ func (h *Handler) Login(c *fiber.Ctx) error {
 	if err := httpx.Bind(c, h.validator, &req); err != nil {
 		return err
 	}
-	resp, err := h.service.Login(c.Context(), req)
+	resp, err := h.service.Login(c.UserContext(), req)
 	if err != nil {
 		return err
 	}
@@ -43,6 +48,11 @@ func (h *Handler) Login(c *fiber.Ctx) error {
 // @Tags      Auth
 // @Accept    json
 // @Produce   json
+// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
+// @Failure 400 {object} dto.APIResponse
+// @Failure 401 {object} dto.APIResponse
+// @Failure 422 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
 // @Param     request  body  dto.RegisterRequest  true  "Registration data"
 // @Success   201  {object}  dto.APIResponse{data=dto.AuthResponse}
 // @Failure   409  {object}  dto.APIResponse
@@ -52,7 +62,7 @@ func (h *Handler) Register(c *fiber.Ctx) error {
 	if err := httpx.Bind(c, h.validator, &req); err != nil {
 		return err
 	}
-	resp, err := h.service.Register(c.Context(), req)
+	resp, err := h.service.Register(c.UserContext(), req)
 	if err != nil {
 		return err
 	}
@@ -64,6 +74,11 @@ func (h *Handler) Register(c *fiber.Ctx) error {
 // @Tags      Auth
 // @Accept    json
 // @Produce   json
+// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
+// @Failure 400 {object} dto.APIResponse
+// @Failure 401 {object} dto.APIResponse
+// @Failure 422 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
 // @Param     request  body  dto.ChangePasswordRequest  true  "Old + new password"
 // @Success   200  {object}  dto.APIResponse
 // @Failure   401  {object}  dto.APIResponse
@@ -78,7 +93,7 @@ func (h *Handler) ChangePassword(c *fiber.Ctx) error {
 	if err := httpx.Bind(c, h.validator, &req); err != nil {
 		return err
 	}
-	if err := h.service.ChangePassword(c.Context(), uid, req); err != nil {
+	if err := h.service.ChangePassword(c.UserContext(), uid, req); err != nil {
 		return err
 	}
 	return httpx.OK(c, constants.MsgChangePassword, nil)
