@@ -81,7 +81,7 @@ func ErrorHandler(c *fiber.Ctx, err error) error {
 		slog.Error("request failed", "request_id", c.GetRespHeader("X-Request-ID"), "status", code)
 	}
 	return httpx.Respond(c, dto.APIResponse{
-		Status:  "error",
+		Status:  false,
 		Code:    code,
 		Message: message,
 		Data:    data,

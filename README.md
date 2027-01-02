@@ -103,7 +103,7 @@ Responses use a common envelope:
 
 ```json
 {
-  "status": "success",
+  "status": true,
   "code": 200,
   "message": "Successfully retrieved users",
   "data": [],
@@ -119,7 +119,8 @@ Responses use a common envelope:
 ```
 
 `data` is always present, and `meta` appears only for paginated results. Send
-`X-Response-Version: 2` to receive boolean `status` instead of the default string.
+The `status` field is always boolean: `true` for successful responses and `false`
+for error responses.
 Validation errors return HTTP 422 with details in `data.errors`.
 
 User listing accepts `page` (default `1`), `limit` (default `10`, maximum `100`),

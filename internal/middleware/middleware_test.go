@@ -120,8 +120,8 @@ func TestErrorHandler_DomainErrors(t *testing.T) {
 				t.Errorf("status = %d, want %d", resp.StatusCode, tc.status)
 			}
 			body := decode(t, resp.Body)
-			if body.Status != "error" {
-				t.Errorf("envelope status = %q", body.Status)
+		if body.Status {
+			t.Errorf("envelope status = %v", body.Status)
 			}
 			if body.Code != tc.status {
 				t.Errorf("envelope code = %d, want %d", body.Code, tc.status)

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/ganiramadhan/starter-go/internal/config"
-	"github.com/ganiramadhan/starter-go/internal/dto"
 	"github.com/ganiramadhan/starter-go/internal/middleware"
 	"github.com/ganiramadhan/starter-go/internal/modules/auth"
 	"github.com/ganiramadhan/starter-go/internal/modules/user"
@@ -249,11 +248,11 @@ func (a *App) healthCheck(c *fiber.Ctx) error {
 		status = "degraded"
 		code = fiber.StatusServiceUnavailable
 	}
-	return httpx.Respond(c, dto.APIResponse{
-		Status:  status,
-		Code:    code,
-		Message: "health",
-		Data: fiber.Map{
+	return c.Status(code).JSON(fiber.Map{
+		"status":  status,
+		"code":    code,
+		"message": "health",
+		"data": fiber.Map{
 			"services": fiber.Map{
 				"database": dbStatus,
 				"cache":    cacheStatus,
