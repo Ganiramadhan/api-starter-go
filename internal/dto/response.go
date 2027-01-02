@@ -1,7 +1,7 @@
 package dto
 
 type APIResponse struct {
-	Status  string          `json:"status" example:"success"`
+	Status  bool            `json:"status" example:"true"`
 	Code    int             `json:"code" example:"200"`
 	Message string          `json:"message" example:"Success"`
 	Data    interface{}     `json:"data"`
@@ -35,12 +35,3 @@ func NewMeta(page, limit int, total int64) *PaginationMeta {
 	}
 }
 
-// BooleanResponse is selected by the X-Response-Version: 2 request header.
-// The default APIResponse retains the established string status contract.
-type BooleanResponse struct {
-	Status  bool            `json:"status" example:"true"`
-	Code    int             `json:"code" example:"200"`
-	Message string          `json:"message"`
-	Data    any             `json:"data"`
-	Meta    *PaginationMeta `json:"meta,omitempty"`
-}

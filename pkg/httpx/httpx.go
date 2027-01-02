@@ -89,7 +89,7 @@ func List(c *fiber.Ctx, msg string, data any, meta *dto.PaginationMeta) error {
 
 func write(c *fiber.Ctx, code int, status, msg string, data any, meta *dto.PaginationMeta) error {
 	return Respond(c, dto.APIResponse{
-		Status:  status,
+		Status:  code < 400,
 		Code:    code,
 		Message: msg,
 		Data:    data,
@@ -107,15 +107,8 @@ func ValidationFromCtx(c *fiber.Ctx) *validator.ValidationError {
 }
 
 func Respond(c *fiber.Ctx, response dto.APIResponse) error {
-	c.Vary("X-Response-Version")
 	if response.Code == fiber.StatusNoContent {
 		return c.SendStatus(response.Code)
-	}
-	if c.Get("X-Response-Version") == "2" {
-		return c.Status(response.Code).JSON(dto.BooleanResponse{
-			Status: response.Code < 400, Code: response.Code, Message: response.Message,
-			Data: response.Data, Meta: response.Meta,
-		})
 	}
 	return c.Status(response.Code).JSON(response)
 }
