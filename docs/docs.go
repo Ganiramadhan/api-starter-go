@@ -34,12 +34,6 @@ const docTemplate = `{
                 "summary": "List users (admin)",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "Use 2 for boolean status; default retains string status",
-                        "name": "X-Response-Version",
-                        "in": "header"
-                    },
-                    {
                         "minimum": 1,
                         "type": "integer",
                         "default": 1,
@@ -129,12 +123,6 @@ const docTemplate = `{
                 "summary": "Create user (admin)",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "Use 2 for boolean status; default retains string status",
-                        "name": "X-Response-Version",
-                        "in": "header"
-                    },
-                    {
                         "description": "User data",
                         "name": "request",
                         "in": "body",
@@ -213,12 +201,6 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Use 2 for boolean status; default retains string status",
-                        "name": "X-Response-Version",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
                         "description": "User UUID",
                         "name": "id",
                         "in": "path",
@@ -293,12 +275,6 @@ const docTemplate = `{
                 ],
                 "summary": "Update user (admin)",
                 "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Use 2 for boolean status; default retains string status",
-                        "name": "X-Response-Version",
-                        "in": "header"
-                    },
                     {
                         "type": "string",
                         "description": "User UUID",
@@ -389,12 +365,6 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Use 2 for boolean status; default retains string status",
-                        "name": "X-Response-Version",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
                         "description": "User UUID",
                         "name": "id",
                         "in": "path",
@@ -460,12 +430,6 @@ const docTemplate = `{
                 "summary": "Change my password",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "Use 2 for boolean status; default retains string status",
-                        "name": "X-Response-Version",
-                        "in": "header"
-                    },
-                    {
                         "description": "Old + new password",
                         "name": "request",
                         "in": "body",
@@ -522,12 +486,6 @@ const docTemplate = `{
                 ],
                 "summary": "Login",
                 "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Use 2 for boolean status; default retains string status",
-                        "name": "X-Response-Version",
-                        "in": "header"
-                    },
                     {
                         "description": "Credentials",
                         "name": "request",
@@ -597,12 +555,6 @@ const docTemplate = `{
                 ],
                 "summary": "Register a new account",
                 "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Use 2 for boolean status; default retains string status",
-                        "name": "X-Response-Version",
-                        "in": "header"
-                    },
                     {
                         "description": "Registration data",
                         "name": "request",
@@ -679,14 +631,6 @@ const docTemplate = `{
                     "Users"
                 ],
                 "summary": "Get my profile",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Use 2 for boolean status; default retains string status",
-                        "name": "X-Response-Version",
-                        "in": "header"
-                    }
-                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -750,12 +694,6 @@ const docTemplate = `{
                 ],
                 "summary": "Update my profile",
                 "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Use 2 for boolean status; default retains string status",
-                        "name": "X-Response-Version",
-                        "in": "header"
-                    },
                     {
                         "description": "User data",
                         "name": "request",
@@ -826,14 +764,6 @@ const docTemplate = `{
                     "Users"
                 ],
                 "summary": "Delete my photo",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Use 2 for boolean status; default retains string status",
-                        "name": "X-Response-Version",
-                        "in": "header"
-                    }
-                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -900,12 +830,6 @@ const docTemplate = `{
                 "summary": "Upload user photo",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "Use 2 for boolean status; default retains string status",
-                        "name": "X-Response-Version",
-                        "in": "header"
-                    },
-                    {
                         "type": "file",
                         "description": "Image file (jpeg/png/webp, max 5MB)",
                         "name": "image",
@@ -952,31 +876,6 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/health": {
-            "get": {
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Health"
-                ],
-                "summary": "Legacy dependency health",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse"
                         }
@@ -1046,8 +945,8 @@ const docTemplate = `{
                     "$ref": "#/definitions/github_com_ganiramadhan_starter-go_internal_dto.PaginationMeta"
                 },
                 "status": {
-                    "type": "string",
-                    "example": "success"
+                    "type": "boolean",
+                    "example": true
                 }
             }
         },
@@ -1261,12 +1160,11 @@ const docTemplate = `{
                 },
                 "photo": {
                     "type": "string",
-                    "maxLength": 500,
-                    "example": "users/\u003cuuid\u003e/avatar.png"
+                    "example": "users/550e8400-e29b-41d4-a716-446655440000/avatar.png"
                 },
                 "photo_url": {
                     "type": "string",
-                    "example": "https://minio.local/starter/users/\u003cuuid\u003e/avatar.png?X-Amz-..."
+                    "example": "https://minio.local/starter/users/550e8400-e29b-41d4-a716-446655440000/avatar.png?X-Amz-..."
                 },
                 "role": {
                     "type": "string",
@@ -1277,7 +1175,7 @@ const docTemplate = `{
     },
     "securityDefinitions": {
         "BearerAuth": {
-            "description": "Type \"Bearer {token}\" to authenticate.",
+            "description": "In Swagger UI, paste the token from login; Bearer is added automatically. For curl, use Authorization: Bearer {token}.",
             "type": "apiKey",
             "name": "Authorization",
             "in": "header"

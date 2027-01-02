@@ -22,12 +22,15 @@ type Config struct {
 }
 
 type AppConfig struct {
+	TrustedProxies  []string
+	ProxyHeader     string
 	Port            string
 	Env             string
 	RequestTimeout  time.Duration
 	ShutdownTimeout time.Duration
 	AutoMigrate     bool
 	SwaggerEnabled  bool
+	AuthIPLimit     int64
 }
 
 type DatabaseConfig struct {
@@ -81,12 +84,15 @@ func Load() *Config {
 
 	return &Config{
 		App: AppConfig{
+			TrustedProxies:  splitProxyList(os.Getenv("TRUSTED_PROXIES")),
+			ProxyHeader:     proxyHeaderEnv(),
 			Port:            mustGetEnv("APP_PORT"),
 			Env:             mustGetEnv("APP_ENV"),
 			RequestTimeout:  durationEnv("REQUEST_TIMEOUT", 10*time.Second),
 			ShutdownTimeout: durationEnv("SHUTDOWN_TIMEOUT", 10*time.Second),
 			AutoMigrate:     boolEnv("DB_AUTO_MIGRATE", true),
 			SwaggerEnabled:  boolEnv("SWAGGER_ENABLED", true),
+			AuthIPLimit:     authIPLimitEnv(),
 		},
 		Database: DatabaseConfig{
 			Host:            mustGetEnv("DB_HOST"),
@@ -177,6 +183,12 @@ func mustGetEnvInt(key string) int {
 
 // Validate rejects invalid limits before resources or listeners are opened.
 func (c *Config) Validate() error {
+	if c.App.AuthIPLimit <= 0 {
+		return fmt.Errorf("config: AUTH_IP_LIMIT must be positive")
+	}
+	if len(c.App.TrustedProxies) > 0 && c.App.ProxyHeader != "X-Forwarded-For" && c.App.ProxyHeader != "X-Real-IP" {
+		return fmt.Errorf("config: PROXY_HEADER must be X-Forwarded-For or X-Real-IP when trusted proxies are set")
+	}
 	for _, port := range []string{c.App.Port, c.Database.Port, c.Redis.Port} {
 		n, err := strconv.Atoi(port)
 		if err != nil || n < 1 || n > 65535 {
@@ -201,6 +213,38 @@ func (c *Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+func authIPLimitEnv() int64 {
+	value := strings.TrimSpace(os.Getenv("AUTH_IP_LIMIT"))
+	if value == "" {
+		return 100
+	}
+	n, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || n < 1 {
+		log.Fatal("config: AUTH_IP_LIMIT must be a positive integer")
+	}
+	return n
+}
+
+func splitProxyList(value string) []string {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	var result []string
+	for _, item := range strings.Split(value, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			result = append(result, item)
+		}
+	}
+	return result
+}
+
+func proxyHeaderEnv() string {
+	if value := strings.TrimSpace(os.Getenv("PROXY_HEADER")); value != "" {
+		return value
+	}
+	return "X-Forwarded-For"
 }
 
 func durationEnv(key string, fallback time.Duration) time.Duration {

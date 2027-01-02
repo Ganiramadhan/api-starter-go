@@ -17,13 +17,9 @@ func main() {
 		log.Fatal("database connection failed")
 	}
 
-	if err := database.Migrate(db); err != nil {
+	if err := database.MigrateAll(db); err != nil {
 		_ = database.Close(db)
-		log.Fatal("migration failed")
-	}
-	if err := database.MigrateForward(db); err != nil {
-		_ = database.Close(db)
-		log.Fatal("forward migration failed")
+		log.Fatalf("migration failed: %v", err)
 	}
 	if err := database.Close(db); err != nil {
 		log.Fatal("database close failed")

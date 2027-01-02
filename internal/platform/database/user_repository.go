@@ -1,4 +1,4 @@
-package user
+package database
 
 import (
 	"context"
@@ -8,38 +8,28 @@ import (
 	"time"
 
 	"github.com/ganiramadhan/starter-go/internal/domain"
-	"github.com/ganiramadhan/starter-go/internal/platform/database"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
 
-type Repository interface {
-	FindAll(ctx context.Context, page, limit int, search string) ([]domain.User, int64, error)
-	FindByID(ctx context.Context, id uuid.UUID) (*domain.User, error)
-	FindByEmail(ctx context.Context, email string) (*domain.User, error)
-	Create(ctx context.Context, u *domain.User) error
-	Update(ctx context.Context, u *domain.User) error
-	Delete(ctx context.Context, id uuid.UUID) error
-}
-
 type repository struct {
 	db *gorm.DB
 }
 
-func NewRepository(db *gorm.DB) Repository {
+func NewUserRepository(db *gorm.DB) domain.UserRepository {
 	return &repository{db: db}
 }
 
 func (r *repository) FindAll(ctx context.Context, page, limit int, search string) ([]domain.User, int64, error) {
 	users := make([]domain.User, 0)
-	var records []database.UserModel
+	var records []UserModel
 	var total int64
 	if page < 1 || limit < 1 || limit > 100 || page-1 > int(^uint(0)>>1)/limit {
 		return nil, 0, domain.ErrInvalidInput
 	}
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		q := tx.Model(&database.UserModel{})
+		q := tx.Model(&UserModel{})
 		if term := strings.TrimSpace(search); term != "" {
 			q = q.Where("name ILIKE ? OR email ILIKE ?", "%"+term+"%", "%"+term+"%")
 		}
@@ -55,7 +45,7 @@ func (r *repository) FindAll(ctx context.Context, page, limit int, search string
 }
 
 func (r *repository) FindByID(ctx context.Context, id uuid.UUID) (*domain.User, error) {
-	var u database.UserModel
+	var u UserModel
 	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&u).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return nil, domain.ErrNotFound
@@ -67,7 +57,7 @@ func (r *repository) FindByID(ctx context.Context, id uuid.UUID) (*domain.User, 
 }
 
 func (r *repository) FindByEmail(ctx context.Context, email string) (*domain.User, error) {
-	var u database.UserModel
+	var u UserModel
 	if err := r.db.WithContext(ctx).Where("email = ?", email).First(&u).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return nil, domain.ErrNotFound
@@ -89,7 +79,7 @@ func (r *repository) Create(ctx context.Context, u *domain.User) error {
 	if u.UpdatedAt.IsZero() {
 		u.UpdatedAt = now
 	}
-	record := database.UserRecord(*u)
+	record := UserRecord(*u)
 	if err := r.db.WithContext(ctx).Create(&record).Error; err != nil {
 		return translateError(err)
 	}
@@ -103,8 +93,8 @@ func (r *repository) Update(ctx context.Context, u *domain.User) error {
 	if !next.After(previous) {
 		next = previous.Add(time.Microsecond)
 	}
-	result := r.db.WithContext(ctx).Model(&database.UserModel{}).Where("id = ? AND updated_at = ?", u.ID, previous).
-		Updates(map[string]any{"name": u.Name, "email": u.Email, "password": u.Password, "role": u.Role, "photo": u.Photo, "updated_at": next})
+	result := r.db.WithContext(ctx).Model(&UserModel{}).Where("id = ? AND updated_at = ?", u.ID, previous).
+		Updates(map[string]any{"name": u.Name, "email": u.Email, "password": u.Password, "role": u.Role, "photo": u.Photo, "token_version": u.TokenVersion, "updated_at": next})
 	if result.Error != nil {
 		return translateError(result.Error)
 	}
@@ -118,13 +108,16 @@ func (r *repository) Update(ctx context.Context, u *domain.User) error {
 	return nil
 }
 
-func (r *repository) Delete(ctx context.Context, id uuid.UUID) error {
-	result := r.db.WithContext(ctx).Where("id = ?", id).Delete(&database.UserModel{})
+func (r *repository) Delete(ctx context.Context, id uuid.UUID, updatedAt time.Time) error {
+	result := r.db.WithContext(ctx).Where("id = ? AND updated_at = ?", id, updatedAt).Delete(&UserModel{})
 	if result.Error != nil {
 		return translateError(result.Error)
 	}
 	if result.RowsAffected == 0 {
-		return domain.ErrNotFound
+		if _, err := r.FindByID(ctx, id); err != nil {
+			return err
+		}
+		return domain.ErrConflict
 	}
 	return nil
 }

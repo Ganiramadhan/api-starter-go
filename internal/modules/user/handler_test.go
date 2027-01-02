@@ -25,7 +25,6 @@ func TestHandlerContracts(t *testing.T) {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Response-Version", "2")
 		resp, err := app.Test(req)
 		if err != nil {
 			t.Fatal(err)

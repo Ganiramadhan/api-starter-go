@@ -5,29 +5,30 @@ import (
 	"errors"
 
 	"github.com/ganiramadhan/starter-go/internal/domain"
-	"github.com/ganiramadhan/starter-go/internal/dto"
-	"github.com/ganiramadhan/starter-go/internal/modules/user"
-	"github.com/ganiramadhan/starter-go/pkg/jwt"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
 
 type Service interface {
-	Login(ctx context.Context, req dto.LoginRequest) (*dto.AuthResponse, error)
-	Register(ctx context.Context, req dto.RegisterRequest) (*dto.AuthResponse, error)
-	ChangePassword(ctx context.Context, userID uuid.UUID, req dto.ChangePasswordRequest) error
+	Login(ctx context.Context, req LoginInput) (*Result, error)
+	Register(ctx context.Context, req RegisterInput) (*Result, error)
+	ChangePassword(ctx context.Context, userID uuid.UUID, req ChangePasswordInput) error
 }
 
 type service struct {
-	users user.Repository
-	jwt   *jwt.Manager
+	users domain.UserRepository
+	jwt   TokenIssuer
 }
 
-func NewService(users user.Repository, j *jwt.Manager) Service {
+type TokenIssuer interface {
+	Generate(uuid.UUID, string, string, int64) (string, error)
+}
+
+func NewService(users domain.UserRepository, j TokenIssuer) Service {
 	return &service{users: users, jwt: j}
 }
 
-func (s *service) Login(ctx context.Context, req dto.LoginRequest) (*dto.AuthResponse, error) {
+func (s *service) Login(ctx context.Context, req LoginInput) (*Result, error) {
 	u, err := s.users.FindByEmail(ctx, req.Email)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
@@ -38,17 +39,17 @@ func (s *service) Login(ctx context.Context, req dto.LoginRequest) (*dto.AuthRes
 	if err := bcrypt.CompareHashAndPassword([]byte(u.Password), []byte(req.Password)); err != nil {
 		return nil, domain.ErrInvalidCredentials
 	}
-	token, err := s.jwt.Generate(u.ID, u.Email, u.Role)
+	token, err := s.jwt.Generate(u.ID, u.Email, u.Role, u.TokenVersion)
 	if err != nil {
 		return nil, err
 	}
-	return &dto.AuthResponse{
+	return &Result{
 		Token: token,
-		User:  dto.UserResponse{ID: u.ID, Name: u.Name, Email: u.Email, Role: u.Role},
+		User:  UserResult{ID: u.ID, Name: u.Name, Email: u.Email, Role: u.Role},
 	}, nil
 }
 
-func (s *service) Register(ctx context.Context, req dto.RegisterRequest) (*dto.AuthResponse, error) {
+func (s *service) Register(ctx context.Context, req RegisterInput) (*Result, error) {
 	if existing, err := s.users.FindByEmail(ctx, req.Email); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return nil, err
 	} else if existing != nil {
@@ -67,17 +68,17 @@ func (s *service) Register(ctx context.Context, req dto.RegisterRequest) (*dto.A
 	if err := s.users.Create(ctx, &u); err != nil {
 		return nil, err
 	}
-	token, err := s.jwt.Generate(u.ID, u.Email, u.Role)
+	token, err := s.jwt.Generate(u.ID, u.Email, u.Role, u.TokenVersion)
 	if err != nil {
 		return nil, err
 	}
-	return &dto.AuthResponse{
+	return &Result{
 		Token: token,
-		User:  dto.UserResponse{ID: u.ID, Name: u.Name, Email: u.Email, Role: u.Role},
+		User:  UserResult{ID: u.ID, Name: u.Name, Email: u.Email, Role: u.Role},
 	}, nil
 }
 
-func (s *service) ChangePassword(ctx context.Context, userID uuid.UUID, req dto.ChangePasswordRequest) error {
+func (s *service) ChangePassword(ctx context.Context, userID uuid.UUID, req ChangePasswordInput) error {
 	u, err := s.users.FindByID(ctx, userID)
 	if err != nil {
 		return err
@@ -90,5 +91,6 @@ func (s *service) ChangePassword(ctx context.Context, userID uuid.UUID, req dto.
 		return err
 	}
 	u.Password = string(hashed)
+	u.TokenVersion++
 	return s.users.Update(ctx, u)
 }

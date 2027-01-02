@@ -17,7 +17,6 @@ import (
 
 const (
 	LocalUserID = "userID"
-	LocalEmail  = "email"
 	LocalRole   = "role"
 )
 
@@ -76,18 +75,18 @@ func ParseUUID(c *fiber.Ctx, param string) (uuid.UUID, error) {
 }
 
 func OK(c *fiber.Ctx, msg string, data any) error {
-	return write(c, http.StatusOK, "success", msg, data, nil)
+	return write(c, http.StatusOK, msg, data, nil)
 }
 
 func Created(c *fiber.Ctx, msg string, data any) error {
-	return write(c, http.StatusCreated, "success", msg, data, nil)
+	return write(c, http.StatusCreated, msg, data, nil)
 }
 
 func List(c *fiber.Ctx, msg string, data any, meta *dto.PaginationMeta) error {
-	return write(c, http.StatusOK, "success", msg, data, meta)
+	return write(c, http.StatusOK, msg, data, meta)
 }
 
-func write(c *fiber.Ctx, code int, status, msg string, data any, meta *dto.PaginationMeta) error {
+func write(c *fiber.Ctx, code int, msg string, data any, meta *dto.PaginationMeta) error {
 	return Respond(c, dto.APIResponse{
 		Status:  code < 400,
 		Code:    code,

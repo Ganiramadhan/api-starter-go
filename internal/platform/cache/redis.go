@@ -2,8 +2,6 @@ package cache
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
@@ -43,44 +41,19 @@ func NewRedis(cfg RedisConfig) (*RedisCache, error) {
 	return &RedisCache{client: client}, nil
 }
 
-func (r *RedisCache) Get(ctx context.Context, key string, dest any) error {
-	data, err := r.client.Get(ctx, key).Result()
-	if err != nil {
-		if errors.Is(err, redis.Nil) {
-			return ErrMiss
-		}
-		return err
-	}
-	return json.Unmarshal([]byte(data), dest)
-}
-
-func (r *RedisCache) Set(ctx context.Context, key string, value any, ttl time.Duration) error {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-	return r.client.Set(ctx, key, data, ttl).Err()
-}
-
-func (r *RedisCache) DeleteByPattern(ctx context.Context, pattern string) error {
-	iter := r.client.Scan(ctx, 0, pattern, 100).Iterator()
-	var keys []string
-	for iter.Next(ctx) {
-		keys = append(keys, iter.Val())
-	}
-	if err := iter.Err(); err != nil {
-		return err
-	}
-	if len(keys) == 0 {
-		return nil
-	}
-	return r.client.Del(ctx, keys...).Err()
-}
-
 func (r *RedisCache) Ping(ctx context.Context) error {
 	return r.client.Ping(ctx).Err()
 }
 
 func (r *RedisCache) Close() error {
 	return r.client.Close()
+}
+
+func (r *RedisCache) AllowAuthAttempt(ctx context.Context, key string, limit int64, window time.Duration) (bool, time.Duration, error) {
+	const script = `local count = redis.call('INCR', KEYS[1]); if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end; return {count, redis.call('PTTL', KEYS[1])}`
+	result, err := r.client.Eval(ctx, script, []string{key}, window.Milliseconds()).Int64Slice()
+	if err != nil {
+		return false, 0, err
+	}
+	return result[0] <= limit, time.Duration(result[1]) * time.Millisecond, nil
 }

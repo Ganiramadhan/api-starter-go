@@ -10,7 +10,7 @@
 // @securityDefinitions.apikey BearerAuth
 // @in              header
 // @name            Authorization
-// @description     Type "Bearer {token}" to authenticate.
+// @description     In Swagger UI, paste the token from login; Bearer is added automatically. For curl, use Authorization: Bearer {token}.
 package main
 
 import (

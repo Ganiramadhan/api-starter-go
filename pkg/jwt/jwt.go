@@ -9,9 +9,10 @@ import (
 )
 
 type Claims struct {
-	UserID uuid.UUID `json:"user_id"`
-	Email  string    `json:"email"`
-	Role   string    `json:"role"`
+	UserID  uuid.UUID `json:"user_id"`
+	Email   string    `json:"email"`
+	Role    string    `json:"role"`
+	Version int64     `json:"version"`
 	jwtlib.RegisteredClaims
 }
 
@@ -27,11 +28,12 @@ func New(secret string, ttl time.Duration) *Manager {
 	return &Manager{secret: []byte(secret), ttl: ttl}
 }
 
-func (m *Manager) Generate(userID uuid.UUID, email, role string) (string, error) {
+func (m *Manager) Generate(userID uuid.UUID, email, role string, version int64) (string, error) {
 	claims := Claims{
-		UserID: userID,
-		Email:  email,
-		Role:   role,
+		UserID:  userID,
+		Email:   email,
+		Role:    role,
+		Version: version,
 		RegisteredClaims: jwtlib.RegisteredClaims{
 			ExpiresAt: jwtlib.NewNumericDate(time.Now().Add(m.ttl)),
 			IssuedAt:  jwtlib.NewNumericDate(time.Now()),

@@ -16,22 +16,3 @@ type PaginationMeta struct {
 	HasNext     bool  `json:"has_next" example:"true"`
 	HasPrevious bool  `json:"has_previous" example:"false"`
 }
-
-func NewMeta(page, limit int, total int64) *PaginationMeta {
-	totalPages := int64(0)
-	if limit > 0 {
-		totalPages = total / int64(limit)
-		if total%int64(limit) > 0 {
-			totalPages++
-		}
-	}
-	return &PaginationMeta{
-		Page:        page,
-		Limit:       limit,
-		Total:       total,
-		TotalPages:  totalPages,
-		HasNext:     int64(page) < totalPages,
-		HasPrevious: page > 1,
-	}
-}
-
