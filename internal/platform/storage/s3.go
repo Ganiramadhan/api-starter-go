@@ -8,7 +8,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -89,13 +88,18 @@ func (s *S3Storage) Upload(ctx context.Context, file *multipart.FileHeader, fold
 		contentType = http.DetectContentType(body)
 	}
 
-	ext := filepath.Ext(file.Filename)
-	base := strings.TrimSuffix(filepath.Base(file.Filename), ext)
-	if base == "" {
-		base = "upload"
+	var ext string
+	switch contentType {
+	case "image/jpeg":
+		ext = ".jpg"
+	case "image/png":
+		ext = ".png"
+	case "image/webp":
+		ext = ".webp"
+	default:
+		return "", fmt.Errorf("unsupported image content type: %s", contentType)
 	}
-
-	filename := fmt.Sprintf("%s-%s%s", base, uuid.New().String(), ext)
+	filename := uuid.NewString() + ext
 	objectKey := fmt.Sprintf("%s/%s", strings.TrimSuffix(folder, "/"), filename)
 
 	if _, err := s.client.PutObject(ctx, &s3.PutObjectInput{
@@ -123,7 +127,7 @@ func (s *S3Storage) PresignedURL(ctx context.Context, objectKey string, ttl time
 	return out.URL, nil
 }
 
-func (s *S3Storage) Move(ctx context.Context, srcKey, dstKey string) error {
+func (s *S3Storage) Copy(ctx context.Context, srcKey, dstKey string) error {
 	if srcKey == "" || dstKey == "" {
 		return fmt.Errorf("src and dst keys are required")
 	}
@@ -135,7 +139,7 @@ func (s *S3Storage) Move(ctx context.Context, srcKey, dstKey string) error {
 	}); err != nil {
 		return fmt.Errorf("copy: %w", err)
 	}
-	return s.Delete(ctx, srcKey)
+	return nil
 }
 
 func (s *S3Storage) Delete(ctx context.Context, objectKey string) error {
@@ -149,4 +153,34 @@ func (s *S3Storage) Delete(ctx context.Context, objectKey string) error {
 		return fmt.Errorf("delete: %w", err)
 	}
 	return nil
+}
+
+// CleanupTemporary removes abandoned user uploads older than the cutoff.
+func (s *S3Storage) CleanupTemporary(ctx context.Context, cutoff time.Time) (int, error) {
+	var token *string
+	deleted := 0
+	for {
+		page, err := s.client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
+			Bucket: aws.String(s.bucket), Prefix: aws.String("temp/users/"), ContinuationToken: token,
+		})
+		if err != nil {
+			return deleted, fmt.Errorf("list temporary uploads: %w", err)
+		}
+		for _, object := range page.Contents {
+			if object.LastModified == nil || !object.LastModified.Before(cutoff) {
+				continue
+			}
+			if err := s.Delete(ctx, aws.ToString(object.Key)); err != nil {
+				return deleted, err
+			}
+			deleted++
+		}
+		if !aws.ToBool(page.IsTruncated) {
+			return deleted, nil
+		}
+		if page.NextContinuationToken == nil || aws.ToString(page.NextContinuationToken) == "" {
+			return deleted, fmt.Errorf("temporary upload listing truncated without continuation token")
+		}
+		token = page.NextContinuationToken
+	}
 }

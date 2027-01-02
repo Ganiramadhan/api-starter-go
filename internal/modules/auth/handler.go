@@ -13,6 +13,13 @@ type Handler struct {
 	validator *validator.Validator
 }
 
+func response(r *Result) *dto.AuthResponse {
+	if r == nil {
+		return nil
+	}
+	return &dto.AuthResponse{Token: r.Token, User: dto.UserResponse{ID: r.User.ID, Name: r.User.Name, Email: r.User.Email, Role: r.User.Role}}
+}
+
 func NewHandler(s Service, v *validator.Validator) *Handler {
 	return &Handler{service: s, validator: v}
 }
@@ -22,7 +29,6 @@ func NewHandler(s Service, v *validator.Validator) *Handler {
 // @Tags      Auth
 // @Accept    json
 // @Produce   json
-// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
 // @Failure 400 {object} dto.APIResponse
 // @Failure 401 {object} dto.APIResponse
 // @Failure 422 {object} dto.APIResponse
@@ -36,11 +42,11 @@ func (h *Handler) Login(c *fiber.Ctx) error {
 	if err := httpx.Bind(c, h.validator, &req); err != nil {
 		return err
 	}
-	resp, err := h.service.Login(c.UserContext(), req)
+	resp, err := h.service.Login(c.UserContext(), LoginInput{Email: req.Email, Password: req.Password})
 	if err != nil {
 		return err
 	}
-	return httpx.OK(c, constants.MsgLogin, resp)
+	return httpx.OK(c, constants.MsgLogin, response(resp))
 }
 
 // Register godoc
@@ -48,7 +54,6 @@ func (h *Handler) Login(c *fiber.Ctx) error {
 // @Tags      Auth
 // @Accept    json
 // @Produce   json
-// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
 // @Failure 400 {object} dto.APIResponse
 // @Failure 401 {object} dto.APIResponse
 // @Failure 422 {object} dto.APIResponse
@@ -62,11 +67,11 @@ func (h *Handler) Register(c *fiber.Ctx) error {
 	if err := httpx.Bind(c, h.validator, &req); err != nil {
 		return err
 	}
-	resp, err := h.service.Register(c.UserContext(), req)
+	resp, err := h.service.Register(c.UserContext(), RegisterInput{Name: req.Name, Email: req.Email, Password: req.Password})
 	if err != nil {
 		return err
 	}
-	return httpx.Created(c, constants.MsgRegister, resp)
+	return httpx.Created(c, constants.MsgRegister, response(resp))
 }
 
 // ChangePassword godoc
@@ -74,7 +79,6 @@ func (h *Handler) Register(c *fiber.Ctx) error {
 // @Tags      Auth
 // @Accept    json
 // @Produce   json
-// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
 // @Failure 400 {object} dto.APIResponse
 // @Failure 401 {object} dto.APIResponse
 // @Failure 422 {object} dto.APIResponse
@@ -93,7 +97,7 @@ func (h *Handler) ChangePassword(c *fiber.Ctx) error {
 	if err := httpx.Bind(c, h.validator, &req); err != nil {
 		return err
 	}
-	if err := h.service.ChangePassword(c.UserContext(), uid, req); err != nil {
+	if err := h.service.ChangePassword(c.UserContext(), uid, ChangePasswordInput{CurrentPassword: req.CurrentPassword, NewPassword: req.NewPassword}); err != nil {
 		return err
 	}
 	return httpx.OK(c, constants.MsgChangePassword, nil)

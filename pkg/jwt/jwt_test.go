@@ -13,7 +13,7 @@ func TestManager_GenerateAndValidate(t *testing.T) {
 	m := New("test-secret", time.Hour)
 	uid := uuid.New()
 
-	tok, err := m.Generate(uid, "john@example.com", "user")
+	tok, err := m.Generate(uid, "john@example.com", "user", 0)
 	if err != nil {
 		t.Fatalf("generate: %v", err)
 	}
@@ -39,7 +39,7 @@ func TestManager_GenerateAndValidate(t *testing.T) {
 func TestManager_Validate_RejectsWrongSecret(t *testing.T) {
 	signer := New("secret-A", time.Hour)
 	verifier := New("secret-B", time.Hour)
-	tok, _ := signer.Generate(uuid.New(), "x@y.z", "user")
+	tok, _ := signer.Generate(uuid.New(), "x@y.z", "user", 0)
 	if _, err := verifier.Validate(tok); err == nil {
 		t.Fatal("expected error validating with wrong secret")
 	}

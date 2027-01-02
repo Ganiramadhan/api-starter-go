@@ -14,14 +14,14 @@ import (
 
 func TestHTTPHealthSwaggerAndErrors(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
-		a := &App{cfg: &config.Config{App: config.AppConfig{SwaggerEnabled: enabled, RequestTimeout: time.Second}}, validator: validator.New()}
+		a := &App{cfg: &config.Config{App: config.AppConfig{SwaggerEnabled: enabled, RequestTimeout: time.Second, AuthIPLimit: 100}}, validator: validator.New()}
 		a.initHTTP()
 		for _, tc := range []struct {
 			path   string
 			code   int
 			native bool
 		}{
-			{"/healthz", 200, false}, {"/readyz", 503, false}, {"/not-found", 404, false},
+			{"/healthz", 200, false}, {"/readyz", 503, false}, {"/health", 404, false}, {"/not-found", 404, false},
 			{"/api/v1/users/me", 401, false}, {"/swagger/index.html", 200, true}, {"/swagger/doc.json", 200, true},
 		} {
 			want := tc.code
@@ -29,7 +29,6 @@ func TestHTTPHealthSwaggerAndErrors(t *testing.T) {
 				want = 404
 			}
 			req := httptest.NewRequest("GET", tc.path, nil)
-			req.Header.Set("X-Response-Version", "2")
 			resp, err := a.fiber.Test(req)
 			if err != nil {
 				t.Fatal(err)
@@ -51,7 +50,7 @@ func TestHTTPHealthSwaggerAndErrors(t *testing.T) {
 					if err := json.Unmarshal(body, &spec); err != nil || spec["swagger"] != "2.0" {
 						t.Fatal("Swagger specification unavailable")
 					}
-				} else if !strings.Contains(string(body), "swagger-ui") {
+				} else if !strings.Contains(string(body), "swagger-ui") || !strings.Contains(string(body), "'Bearer ' + value") {
 					t.Fatal("Swagger UI unavailable")
 				}
 				continue

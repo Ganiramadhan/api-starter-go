@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"github.com/ganiramadhan/starter-go/internal/domain"
 	"github.com/ganiramadhan/starter-go/internal/middleware"
 	"github.com/ganiramadhan/starter-go/internal/modules/auth"
 	"github.com/ganiramadhan/starter-go/internal/modules/user"
@@ -19,15 +20,15 @@ type Handlers struct {
 //   - Public :  /api/v1/...           (no auth)
 //   - User   :  /api/v1/...           (auth required, any role)
 //   - Admin  :  /api/v1/admin/...     (auth required, role=admin)
-func Register(app *fiber.App, h Handlers, jwtMgr *jwt.Manager) {
-	authRequired := middleware.AuthRequired(jwtMgr)
+func Register(app *fiber.App, h Handlers, jwtMgr *jwt.Manager, limiter middleware.AuthAttemptStore, ipLimit int64, users domain.UserRepository) {
+	authRequired := middleware.AuthRequired(jwtMgr, users)
 
 	v1 := app.Group("/api/v1")
 
 	// ---------------- Public ----------------
 	authPub := v1.Group("/auth")
-	authPub.Post("/login", h.Auth.Login)
-	authPub.Post("/register", h.Auth.Register)
+	authPub.Post("/login", middleware.AuthRateLimit(limiter, ipLimit), h.Auth.Login)
+	authPub.Post("/register", middleware.AuthRateLimit(limiter, ipLimit), h.Auth.Register)
 
 	// ---------------- User (authenticated) ----------------
 	authPriv := v1.Group("/auth", authRequired)

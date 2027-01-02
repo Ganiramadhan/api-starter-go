@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/ganiramadhan/starter-go/internal/domain"
-	"github.com/ganiramadhan/starter-go/internal/dto"
 	"github.com/google/uuid"
 )
 
@@ -70,14 +69,14 @@ func (r *fakeRepo) Update(_ context.Context, u *domain.User) error {
 	return nil
 }
 
-func (r *fakeRepo) Delete(_ context.Context, id uuid.UUID) error {
+func (r *fakeRepo) Delete(_ context.Context, id uuid.UUID, _ time.Time) error {
 	delete(r.users, id)
 	return nil
 }
 
 type fakeStorage struct {
 	objects map[string]struct{}
-	moveErr error
+	copyErr error
 }
 
 func newFakeStorage() *fakeStorage { return &fakeStorage{objects: map[string]struct{}{}} }
@@ -101,14 +100,13 @@ func (s *fakeStorage) PresignedURL(ctx context.Context, objectKey string, ttl ti
 	return "https://example.test/" + objectKey + "?sig=x", nil
 }
 
-func (s *fakeStorage) Move(ctx context.Context, src, dst string) error {
-	if s.moveErr != nil {
-		return s.moveErr
+func (s *fakeStorage) Copy(ctx context.Context, src, dst string) error {
+	if s.copyErr != nil {
+		return s.copyErr
 	}
 	if !s.has(src) {
 		return errors.New("src not found")
 	}
-	delete(s.objects, src)
 	s.put(dst)
 	return nil
 }
@@ -126,11 +124,11 @@ func newSvc() (*fakeRepo, *fakeStorage, Service) {
 
 func TestService_Create_PromotesPhoto(t *testing.T) {
 	repo, st, svc := newSvc()
-	st.put("temp/users/avatar-abcd.png")
+	st.put("temp/users/owner/avatar-abcd.png")
 
-	resp, err := svc.Create(context.Background(), dto.CreateUserRequest{
+	resp, err := svc.Create(context.Background(), CreateInput{
 		Name: "John", Email: "john@example.com", Password: "secret123",
-		Photo: "temp/users/avatar-abcd.png",
+		Photo: "temp/users/owner/avatar-abcd.png",
 	})
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -138,7 +136,7 @@ func TestService_Create_PromotesPhoto(t *testing.T) {
 	if !strings.HasPrefix(resp.Photo, "users/") {
 		t.Errorf("photo not promoted: %q", resp.Photo)
 	}
-	if st.has("temp/users/avatar-abcd.png") {
+	if st.has("temp/users/owner/avatar-abcd.png") {
 		t.Error("temp object should be moved")
 	}
 	if !st.has(resp.Photo) {
@@ -154,12 +152,12 @@ func TestService_Create_PromotesPhoto(t *testing.T) {
 
 func TestService_Create_RollbackPhotoOnDBError(t *testing.T) {
 	repo, st, svc := newSvc()
-	st.put("temp/users/avatar-abcd.png")
+	st.put("temp/users/owner/avatar-abcd.png")
 	repo.createErr = errors.New("db down")
 
-	_, err := svc.Create(context.Background(), dto.CreateUserRequest{
+	_, err := svc.Create(context.Background(), CreateInput{
 		Name: "John", Email: "john@example.com", Password: "secret123",
-		Photo: "temp/users/avatar-abcd.png",
+		Photo: "temp/users/owner/avatar-abcd.png",
 	})
 	if err == nil {
 		t.Fatal("expected error")
@@ -169,17 +167,37 @@ func TestService_Create_RollbackPhotoOnDBError(t *testing.T) {
 			t.Errorf("promoted object %q should have been rolled back", k)
 		}
 	}
+	if !st.has("temp/users/owner/avatar-abcd.png") {
+		t.Fatal("failed create removed temporary upload")
+	}
 }
 
 func TestService_Create_DuplicateEmail(t *testing.T) {
 	repo, _, svc := newSvc()
 	repo.users[uuid.New()] = &domain.User{Email: "dup@example.com", Name: "X", Password: "x", Role: "user"}
 
-	_, err := svc.Create(context.Background(), dto.CreateUserRequest{
+	_, err := svc.Create(context.Background(), CreateInput{
 		Name: "Y", Email: "dup@example.com", Password: "secret123",
 	})
 	if !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Fatalf("err = %v, want ErrAlreadyExists", err)
+	}
+}
+
+func TestService_RejectsUnownedPermanentPhoto(t *testing.T) {
+	_, _, svc := newSvc()
+	if _, err := svc.Create(context.Background(), CreateInput{Photo: "users/another/photo.png"}); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("create accepted permanent photo: %v", err)
+	}
+	if _, err := svc.Create(context.Background(), CreateInput{Photo: "temp/users/../another.png"}); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("create accepted invalid temporary key: %v", err)
+	}
+	id := uuid.New()
+	// The service must reject cross-user permanent keys even for admin routes.
+	repo, _, svc := newSvc()
+	repo.users[id] = &domain.User{ID: id, Email: "owner@example.com", Photo: "users/" + id.String() + "/original.png"}
+	if _, err := svc.Update(context.Background(), id, UpdateInput{Photo: "users/another/photo.png"}); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("update accepted foreign permanent photo: %v", err)
 	}
 }
 
@@ -191,10 +209,10 @@ func TestService_Update_PromotesAndDeletesOldPhoto(t *testing.T) {
 		ID: id, Name: "Old", Email: "old@example.com", Password: "x", Role: "user",
 		Photo: "users/" + id.String() + "/old.png",
 	}
-	st.put("temp/users/avatar-new.png")
+	st.put("temp/users/owner/avatar-new.png")
 
-	resp, err := svc.Update(context.Background(), id, dto.UpdateUserRequest{
-		Name: "New", Photo: "temp/users/avatar-new.png",
+	resp, err := svc.Update(context.Background(), id, UpdateInput{
+		Name: "New", Photo: "temp/users/owner/avatar-new.png",
 	})
 	if err != nil {
 		t.Fatalf("update: %v", err)
@@ -208,7 +226,7 @@ func TestService_Update_PromotesAndDeletesOldPhoto(t *testing.T) {
 	if st.has("users/" + id.String() + "/old.png") {
 		t.Error("old photo should be deleted")
 	}
-	if st.has("temp/users/avatar-new.png") {
+	if st.has("temp/users/owner/avatar-new.png") {
 		t.Error("temp photo should be moved")
 	}
 }
@@ -217,11 +235,11 @@ func TestService_Update_RollbackPhotoOnDBError(t *testing.T) {
 	repo, st, svc := newSvc()
 	id := uuid.New()
 	repo.users[id] = &domain.User{ID: id, Name: "X", Email: "x@example.com", Password: "p", Role: "user"}
-	st.put("temp/users/avatar-new.png")
+	st.put("temp/users/owner/avatar-new.png")
 	repo.updateErr = errors.New("db down")
 
-	_, err := svc.Update(context.Background(), id, dto.UpdateUserRequest{
-		Photo: "temp/users/avatar-new.png",
+	_, err := svc.Update(context.Background(), id, UpdateInput{
+		Photo: "temp/users/owner/avatar-new.png",
 	})
 	if err == nil {
 		t.Fatal("expected error")
@@ -230,6 +248,28 @@ func TestService_Update_RollbackPhotoOnDBError(t *testing.T) {
 		if strings.HasPrefix(k, "users/") {
 			t.Errorf("promoted object %q should have been rolled back", k)
 		}
+	}
+	if !st.has("temp/users/owner/avatar-new.png") {
+		t.Fatal("failed update removed temporary upload")
+	}
+}
+
+func TestService_Update_IdentityChangesAdvanceTokenVersion(t *testing.T) {
+	repo, _, svc := newSvc()
+	id := uuid.New()
+	repo.users[id] = &domain.User{ID: id, Name: "User", Email: "old@example.com", Role: "user"}
+	if _, err := svc.Update(context.Background(), id, UpdateInput{Role: "admin", Email: "new@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	firstVersion := repo.users[id].TokenVersion
+	if firstVersion == 0 {
+		t.Fatal("identity change did not revoke tokens")
+	}
+	if _, err := svc.Update(context.Background(), id, UpdateInput{Role: "user", Email: "old@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if repo.users[id].TokenVersion <= firstVersion {
+		t.Fatal("reverting identity reused an earlier token version")
 	}
 }
 

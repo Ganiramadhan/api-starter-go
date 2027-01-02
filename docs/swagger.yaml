@@ -12,8 +12,8 @@ definitions:
       meta:
         $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.PaginationMeta'
       status:
-        example: success
-        type: string
+        example: true
+        type: boolean
     type: object
   github_com_ganiramadhan_starter-go_internal_dto.AuthResponse:
     properties:
@@ -170,11 +170,10 @@ definitions:
         example: John Doe
         type: string
       photo:
-        example: users/<uuid>/avatar.png
-        maxLength: 500
+        example: users/550e8400-e29b-41d4-a716-446655440000/avatar.png
         type: string
       photo_url:
-        example: https://minio.local/starter/users/<uuid>/avatar.png?X-Amz-...
+        example: https://minio.local/starter/users/550e8400-e29b-41d4-a716-446655440000/avatar.png?X-Amz-...
         type: string
       role:
         example: user
@@ -192,10 +191,6 @@ paths:
   /api/v1/admin/users:
     get:
       parameters:
-      - description: Use 2 for boolean status; default retains string status
-        in: header
-        name: X-Response-Version
-        type: string
       - default: 1
         description: Positive page number; offset must fit an integer
         in: query
@@ -252,10 +247,6 @@ paths:
       consumes:
       - application/json
       parameters:
-      - description: Use 2 for boolean status; default retains string status
-        in: header
-        name: X-Response-Version
-        type: string
       - description: User data
         in: body
         name: request
@@ -302,10 +293,6 @@ paths:
   /api/v1/admin/users/{id}:
     delete:
       parameters:
-      - description: Use 2 for boolean status; default retains string status
-        in: header
-        name: X-Response-Version
-        type: string
       - description: User UUID
         in: path
         name: id
@@ -345,10 +332,6 @@ paths:
       - Users
     get:
       parameters:
-      - description: Use 2 for boolean status; default retains string status
-        in: header
-        name: X-Response-Version
-        type: string
       - description: User UUID
         in: path
         name: id
@@ -395,10 +378,6 @@ paths:
       consumes:
       - application/json
       parameters:
-      - description: Use 2 for boolean status; default retains string status
-        in: header
-        name: X-Response-Version
-        type: string
       - description: User UUID
         in: path
         name: id
@@ -456,10 +435,6 @@ paths:
       consumes:
       - application/json
       parameters:
-      - description: Use 2 for boolean status; default retains string status
-        in: header
-        name: X-Response-Version
-        type: string
       - description: Old + new password
         in: body
         name: request
@@ -499,10 +474,6 @@ paths:
       consumes:
       - application/json
       parameters:
-      - description: Use 2 for boolean status; default retains string status
-        in: header
-        name: X-Response-Version
-        type: string
       - description: Credentials
         in: body
         name: request
@@ -545,10 +516,6 @@ paths:
       consumes:
       - application/json
       parameters:
-      - description: Use 2 for boolean status; default retains string status
-        in: header
-        name: X-Response-Version
-        type: string
       - description: Registration data
         in: body
         name: request
@@ -592,11 +559,6 @@ paths:
       - Auth
   /api/v1/users/me:
     get:
-      parameters:
-      - description: Use 2 for boolean status; default retains string status
-        in: header
-        name: X-Response-Version
-        type: string
       produces:
       - application/json
       responses:
@@ -636,10 +598,6 @@ paths:
       description: Self-service profile update. The role field is silently dropped
         to prevent privilege escalation.
       parameters:
-      - description: Use 2 for boolean status; default retains string status
-        in: header
-        name: X-Response-Version
-        type: string
       - description: User data
         in: body
         name: request
@@ -681,11 +639,6 @@ paths:
       - Users
   /api/v1/users/me/photo:
     delete:
-      parameters:
-      - description: Use 2 for boolean status; default retains string status
-        in: header
-        name: X-Response-Version
-        type: string
       produces:
       - application/json
       responses:
@@ -727,10 +680,6 @@ paths:
         Returns the object key — pass it as `photo` to PUT /users/me (or admin Create/Update)
         to attach it to a user.
       parameters:
-      - description: Use 2 for boolean status; default retains string status
-        in: header
-        name: X-Response-Version
-        type: string
       - description: Image file (jpeg/png/webp, max 5MB)
         in: formData
         name: image
@@ -769,22 +718,6 @@ paths:
       summary: Upload user photo
       tags:
       - Users
-  /health:
-    get:
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
-        "503":
-          description: Service Unavailable
-          schema:
-            $ref: '#/definitions/github_com_ganiramadhan_starter-go_internal_dto.APIResponse'
-      summary: Legacy dependency health
-      tags:
-      - Health
   /healthz:
     get:
       produces:
@@ -818,7 +751,8 @@ schemes:
 - https
 securityDefinitions:
   BearerAuth:
-    description: Type "Bearer {token}" to authenticate.
+    description: 'In Swagger UI, paste the token from login; Bearer is added automatically.
+      For curl, use Authorization: Bearer {token}.'
     in: header
     name: Authorization
     type: apiKey

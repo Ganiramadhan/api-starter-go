@@ -9,7 +9,7 @@ documentation, and a Docker Compose setup for local development.
 - Go 1.27.5, Fiber v2, and GORM with PostgreSQL 16+
 - JWT authentication with user and admin roles
 - S3-compatible storage, with MinIO for local development
-- Optional Redis cache with a no-op fallback
+- Redis-backed login and registration rate limiting
 - Swagger 2.0 documentation generated with Swag
 
 Dependency versions are defined in [go.mod](go.mod). Development tool versions
@@ -70,10 +70,11 @@ hostnames to containers. See [envs/.env.example](envs/.env.example) for all sett
 | `DB_*` | PostgreSQL connection and pool settings |
 | `DB_AUTO_MIGRATE` | Apply schema setup at startup; default `true` |
 | `JWT_SECRET`, `JWT_TTL_HOURS` | Signing secret and token lifetime |
-| `REDIS_*` | Optional cache connection |
+| `REDIS_*` | Redis connection for login and registration rate limiting |
 | `AWS_*` | Storage credentials, bucket, region, and endpoint |
 | `AWS_PUBLIC_ENDPOINT` | Browser-accessible endpoint for signed photo URLs |
 | `CORS_ORIGINS` | Allowed origins; empty disables CORS |
+| `AUTH_IP_LIMIT` | Maximum login/register requests per IP and endpoint in 15 minutes (default `100`); the per-email limit is `10` |
 | `REQUEST_TIMEOUT`, `SHUTDOWN_TIMEOUT` | Go durations; both default to `10s` |
 | `SWAGGER_ENABLED` | Enable Swagger routes; default `true` |
 
@@ -83,7 +84,9 @@ credentials out of version control and replace the example values before deploym
 ## API
 
 Protected routes require `Authorization: Bearer <token>`. Registration creates a
-regular user; admin access must be granted separately.
+regular user; admin access must be granted separately. In Swagger UI, paste
+`data.token` into Authorize without the `Bearer` prefix; Swagger adds it to
+requests automatically. For curl, include the prefix yourself.
 
 | Access | Method | Endpoint |
 | --- | --- | --- |
@@ -132,6 +135,8 @@ For photos, upload multipart field `image`, then send the returned `image` key a
 `photo` in a profile update. JPEG, PNG, and WebP files up to 5 MiB are accepted.
 Responses include the stored `photo` key and a signed `photo_url`. Use the photo
 DELETE endpoint to remove an attachment.
+Unused temporary uploads under `temp/users/` are removed after eight days by a
+daily cleanup task while the API is running. Promote an upload before that time.
 
 ## Project structure
 
@@ -143,8 +148,8 @@ internal/
   domain/            Entities and application errors
   dto/               Request and response models
   middleware/        Authentication, errors, and request contexts
-  modules/           Auth and user handlers, services, and repositories
-  platform/          PostgreSQL, Redis, and storage integrations
+  modules/           Auth and user handlers and services
+  platform/          PostgreSQL repositories, Redis, and storage adapters
   routes/            Route registration
 pkg/                 HTTP, JWT, and validation helpers
 docs/                Generated Swagger assets
@@ -161,6 +166,10 @@ Run `make migrate-up` to apply GORM schema setup and additive SQL migrations.
 For managed deployments, apply migrations explicitly and set
 `DB_AUTO_MIGRATE=false`. Add new SQL migrations under
 `internal/platform/database/migrations`; do not rewrite deployed migrations.
+The migration runner records each applied SQL file and its checksum in
+`schema_migrations`, applies new files once in filename order, and rejects
+changes to files already applied. Concurrent application instances serialize
+migrations with a PostgreSQL advisory lock.
 Schedule index changes appropriately for large tables.
 
 | Command | Purpose |
@@ -183,6 +192,7 @@ your configured S3 service separately.
 ## Deployment notes
 
 - Fiber v2 request contexts expire on deadline or handler completion, not client disconnect.
-- JWT roles remain valid until token expiration; password changes do not revoke existing tokens.
-- Database and object-storage writes are not one transaction; configure object retention and cleanup.
+- JWT claims are checked against the current user; password changes revoke previous tokens.
+- Login and registration return 503 while Redis is unavailable; restart the API after Redis recovers if the initial connection failed.
+- Database and object-storage writes are not one transaction; monitor cleanup failures.
 - Configure TLS, rate limits, backups, and monitoring for your deployment. Disable Swagger when appropriate.

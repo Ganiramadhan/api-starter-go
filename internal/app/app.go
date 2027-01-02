@@ -3,12 +3,14 @@ package app
 import (
 	"context"
 	"fmt"
+	"html/template"
 	"log"
 	"os/signal"
 	"syscall"
 	"time"
 
 	"github.com/ganiramadhan/starter-go/internal/config"
+	"github.com/ganiramadhan/starter-go/internal/dto"
 	"github.com/ganiramadhan/starter-go/internal/middleware"
 	"github.com/ganiramadhan/starter-go/internal/modules/auth"
 	"github.com/ganiramadhan/starter-go/internal/modules/user"
@@ -35,7 +37,7 @@ type App struct {
 	cfg       *config.Config
 	fiber     *fiber.App
 	db        *gorm.DB
-	cache     cache.Cache
+	cache     *cache.RedisCache
 	storage   storage.Storage
 	validator *validator.Validator
 }
@@ -82,19 +84,13 @@ func (a *App) initDatabase() error {
 	a.db = db
 	log.Println("database: connected")
 
-	migrationCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
 	if !a.cfg.App.AutoMigrate {
 		return nil
 	}
-	if err := database.Migrate(db.WithContext(migrationCtx)); err != nil {
-		return fmt.Errorf("database migration failed")
-	} else {
-		if err := database.MigrateForward(db); err != nil {
-			return fmt.Errorf("forward migration failed")
-		}
-		log.Println("database: migrated")
+	if err := database.MigrateAll(db); err != nil {
+		return fmt.Errorf("database migration failed: %w", err)
 	}
+	log.Println("database: migrated")
 	return nil
 }
 
@@ -107,8 +103,7 @@ func (a *App) initCache() {
 		PoolSize: a.cfg.Redis.PoolSize,
 	})
 	if err != nil {
-		log.Printf("cache: %v - falling back to no-op cache", err)
-		a.cache = cache.Noop{}
+		log.Printf("cache: %v - login/register unavailable; restart after Redis recovers", err)
 		return
 	}
 	a.cache = rc
@@ -140,13 +135,16 @@ func (a *App) initStorage() error {
 
 func (a *App) initHTTP() {
 	a.fiber = fiber.New(fiber.Config{
-		AppName:      "Starter Go API",
-		Immutable:    true,
-		BodyLimit:    10 * 1024 * 1024,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
-		IdleTimeout:  60 * time.Second,
-		ErrorHandler: middleware.ErrorHandler,
+		TrustedProxies:          a.cfg.App.TrustedProxies,
+		EnableTrustedProxyCheck: len(a.cfg.App.TrustedProxies) > 0,
+		ProxyHeader:             a.cfg.App.ProxyHeader,
+		AppName:                 "Starter Go API",
+		Immutable:               true,
+		BodyLimit:               10 * 1024 * 1024,
+		ReadTimeout:             15 * time.Second,
+		WriteTimeout:            15 * time.Second,
+		IdleTimeout:             60 * time.Second,
+		ErrorHandler:            middleware.ErrorHandler,
 	})
 
 	a.fiber.Use(requestid.New())
@@ -160,39 +158,62 @@ func (a *App) initHTTP() {
 		a.fiber.Use(cors.New(cors.Config{
 			AllowOrigins:  a.cfg.CORS.AllowOrigins,
 			AllowMethods:  "GET,POST,PUT,DELETE,OPTIONS",
-			AllowHeaders:  "Origin,Content-Type,Accept,Authorization,X-Request-ID,X-Response-Version",
+			AllowHeaders:  "Origin,Content-Type,Accept,Authorization,X-Request-ID",
 			ExposeHeaders: "X-Request-ID",
 		}))
 	}
 
-	a.fiber.Get("/health", a.healthCheck)
 	a.fiber.Get("/healthz", a.liveness)
 	a.fiber.Get("/readyz", a.readiness)
 	if a.cfg.App.SwaggerEnabled {
-		a.fiber.Get("/swagger/*", swagger.HandlerDefault)
+		a.fiber.Get("/swagger/*", swagger.New(swagger.Config{
+			RequestInterceptor: template.JS(`function(request) {
+  if (request.headers) {
+    for (const name of Object.keys(request.headers)) {
+      if (name.toLowerCase() === 'authorization') {
+        const value = String(request.headers[name]).trim();
+        if (/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value)) {
+          request.headers[name] = 'Bearer ' + value;
+        }
+      }
+    }
+  }
+  return request;
+}`),
+		}))
 	}
 
 	jwtMgr := jwt.New(a.cfg.JWT.Secret, a.cfg.JWT.TTL)
 
 	// Repositories
-	userRepo := user.NewRepository(a.db)
+	userRepo := database.NewUserRepository(a.db)
 
 	// Services
 	userSvc := user.NewService(userRepo, a.storage)
 	authSvc := auth.NewService(userRepo, jwtMgr)
 
+	var authLimiter middleware.AuthAttemptStore
+	if a.cache != nil {
+		authLimiter = a.cache
+	}
 	routes.Register(a.fiber, routes.Handlers{
 		Auth: auth.NewHandler(authSvc, a.validator),
 		User: user.NewHandler(userSvc, a.storage, a.validator),
-	}, jwtMgr)
+	}, jwtMgr, authLimiter, a.cfg.App.AuthIPLimit, userRepo)
 }
 
-// Run starts the HTTP server and blocks until SIGINT/SIGTERM triggers shutdown.
 func (a *App) Run() error {
 	defer a.close()
+	if a.cfg.App.SwaggerEnabled {
+		log.Printf("swagger: http://127.0.0.1:%s/swagger/index.html", a.cfg.App.Port)
+	}
 
 	ctxSignal, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	cleanupCtx, stopCleanup := context.WithCancel(ctxSignal)
+	cleanupDone := make(chan struct{})
+	go func() { defer close(cleanupDone); a.cleanupTemporaryUploads(cleanupCtx) }()
+	defer func() { stopCleanup(); <-cleanupDone }()
 	listenErr := make(chan error, 1)
 	go func() { listenErr <- a.fiber.Listen(":" + a.cfg.App.Port) }()
 	select {
@@ -212,6 +233,32 @@ func (a *App) Run() error {
 	return nil
 }
 
+func (a *App) cleanupTemporaryUploads(ctx context.Context) {
+	cleaner, ok := a.storage.(interface {
+		CleanupTemporary(context.Context, time.Time) (int, error)
+	})
+	if !ok {
+		return
+	}
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+	for {
+		cleanupCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		deleted, err := cleaner.CleanupTemporary(cleanupCtx, time.Now().Add(-8*24*time.Hour))
+		cancel()
+		if err != nil {
+			log.Printf("storage: temporary upload cleanup failed: %v", err)
+		} else if deleted > 0 {
+			log.Printf("storage: removed %d abandoned uploads", deleted)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
 func (a *App) close() {
 	if a.cache != nil {
 		if err := a.cache.Close(); err != nil {
@@ -225,49 +272,15 @@ func (a *App) close() {
 	}
 }
 
-// healthCheck godoc
-// @Summary Legacy dependency health
-// @Tags Health
-// @Produce json
-// @Success 200 {object} dto.APIResponse
-// @Failure 503 {object} dto.APIResponse
-// @Router /health [get]
-func (a *App) healthCheck(c *fiber.Ctx) error {
-	dbStatus := "connected"
-	if err := database.Ping(a.db); err != nil {
-		dbStatus = "disconnected"
-	}
-	cacheStatus := "connected"
-	if err := a.cache.Ping(c.UserContext()); err != nil {
-		cacheStatus = "disconnected"
-	}
-
-	status := "healthy"
-	code := fiber.StatusOK
-	if dbStatus == "disconnected" {
-		status = "degraded"
-		code = fiber.StatusServiceUnavailable
-	}
-	return c.Status(code).JSON(fiber.Map{
-		"status":  status,
-		"code":    code,
-		"message": "health",
-		"data": fiber.Map{
-			"services": fiber.Map{
-				"database": dbStatus,
-				"cache":    cacheStatus,
-			},
-		},
-	})
-}
-
 // liveness godoc
 // @Summary Process liveness
 // @Tags Health
 // @Produce json
 // @Success 200 {object} dto.APIResponse
 // @Router /healthz [get]
-func (a *App) liveness(c *fiber.Ctx) error { return httpx.OK(c, "Alive", nil) }
+func (a *App) liveness(c *fiber.Ctx) error {
+	return httpx.Respond(c, dto.APIResponse{Status: true, Code: fiber.StatusOK, Message: "Alive"})
+}
 
 // readiness godoc
 // @Summary Database readiness

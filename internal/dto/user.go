@@ -23,8 +23,8 @@ type UserResponse struct {
 	Name     string    `json:"name" example:"John Doe"`
 	Email    string    `json:"email" example:"john@example.com"`
 	Role     string    `json:"role" example:"user"`
-	Photo    string    `json:"photo,omitempty" validate:"omitempty,max=500" example:"users/<uuid>/avatar.png"`
-	PhotoURL string    `json:"photo_url,omitempty" example:"https://minio.local/starter/users/<uuid>/avatar.png?X-Amz-..."`
+	Photo    string    `json:"photo,omitempty" example:"users/550e8400-e29b-41d4-a716-446655440000/avatar.png"`
+	PhotoURL string    `json:"photo_url,omitempty" example:"https://minio.local/starter/users/550e8400-e29b-41d4-a716-446655440000/avatar.png?X-Amz-..."`
 }
 
 type UploadResponse struct {

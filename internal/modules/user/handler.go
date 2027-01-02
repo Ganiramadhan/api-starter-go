@@ -1,7 +1,10 @@
 package user
 
 import (
+	"context"
 	"io"
+	"log"
+	"mime/multipart"
 	"net/http"
 	"path"
 	"strings"
@@ -9,7 +12,6 @@ import (
 
 	"github.com/ganiramadhan/starter-go/internal/constants"
 	"github.com/ganiramadhan/starter-go/internal/dto"
-	"github.com/ganiramadhan/starter-go/internal/platform/storage"
 	"github.com/ganiramadhan/starter-go/pkg/httpx"
 	"github.com/ganiramadhan/starter-go/pkg/validator"
 	"github.com/gofiber/fiber/v2"
@@ -17,11 +19,32 @@ import (
 
 type Handler struct {
 	service   Service
-	storage   storage.Storage
+	storage   PhotoUploader
 	validator *validator.Validator
 }
 
-func NewHandler(s Service, st storage.Storage, v *validator.Validator) *Handler {
+func response(u *Result) *dto.UserResponse {
+	if u == nil {
+		return nil
+	}
+	return &dto.UserResponse{ID: u.ID, Name: u.Name, Email: u.Email, Role: u.Role, Photo: u.Photo, PhotoURL: u.PhotoURL}
+}
+
+func createInput(r dto.CreateUserRequest) CreateInput {
+	return CreateInput{Name: r.Name, Email: r.Email, Password: r.Password, Role: r.Role, Photo: r.Photo}
+}
+
+func updateInput(r dto.UpdateUserRequest) UpdateInput {
+	return UpdateInput{Name: r.Name, Email: r.Email, Password: r.Password, Role: r.Role, Photo: r.Photo}
+}
+
+type PhotoUploader interface {
+	Upload(context.Context, *multipart.FileHeader, string) (string, error)
+	PresignedURL(context.Context, string, time.Duration) (string, error)
+	Delete(context.Context, string) error
+}
+
+func NewHandler(s Service, st PhotoUploader, v *validator.Validator) *Handler {
 	return &Handler{service: s, storage: st, validator: v}
 }
 
@@ -29,7 +52,6 @@ func NewHandler(s Service, st storage.Storage, v *validator.Validator) *Handler 
 // @Summary   Get my profile
 // @Tags      Users
 // @Produce   json
-// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
 // @Failure 400 {object} dto.APIResponse
 // @Failure 401 {object} dto.APIResponse
 // @Failure 422 {object} dto.APIResponse
@@ -46,7 +68,7 @@ func (h *Handler) Me(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return httpx.OK(c, constants.MsgGetUser, u)
+	return httpx.OK(c, constants.MsgGetUser, response(u))
 }
 
 // UpdateMe godoc
@@ -55,7 +77,6 @@ func (h *Handler) Me(c *fiber.Ctx) error {
 // @Tags      Users
 // @Accept    json
 // @Produce   json
-// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
 // @Failure 400 {object} dto.APIResponse
 // @Failure 401 {object} dto.APIResponse
 // @Failure 422 {object} dto.APIResponse
@@ -77,11 +98,11 @@ func (h *Handler) UpdateMe(c *fiber.Ctx) error {
 	if req.Photo != "" && (path.Clean(req.Photo) != req.Photo || (!strings.HasPrefix(req.Photo, "temp/users/"+uid.String()+"/") && !strings.HasPrefix(req.Photo, "users/"+uid.String()+"/"))) {
 		return fiber.NewError(400, "Photo must belong to the current user")
 	}
-	u, err := h.service.Update(c.UserContext(), uid, req)
+	u, err := h.service.Update(c.UserContext(), uid, updateInput(req))
 	if err != nil {
 		return err
 	}
-	return httpx.OK(c, constants.MsgUpdateUser, u)
+	return httpx.OK(c, constants.MsgUpdateUser, response(u))
 }
 
 // UploadPhoto godoc
@@ -90,7 +111,6 @@ func (h *Handler) UpdateMe(c *fiber.Ctx) error {
 // @Tags      Users
 // @Accept    multipart/form-data
 // @Produce   json
-// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
 // @Failure 400 {object} dto.APIResponse
 // @Failure 401 {object} dto.APIResponse
 // @Failure 422 {object} dto.APIResponse
@@ -139,6 +159,11 @@ func (h *Handler) UploadPhoto(c *fiber.Ctx) error {
 
 	preview, err := h.storage.PresignedURL(ctx, key, 7*24*time.Hour)
 	if err != nil {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if deleteErr := h.storage.Delete(cleanupCtx, key); deleteErr != nil {
+			log.Printf("user: cleanup failed after preview error: %v", deleteErr)
+		}
 		return fiber.NewError(http.StatusInternalServerError, constants.ErrPreviewFailed)
 	}
 
@@ -153,7 +178,6 @@ func (h *Handler) UploadPhoto(c *fiber.Ctx) error {
 // @Summary   Delete my photo
 // @Tags      Users
 // @Produce   json
-// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
 // @Failure 400 {object} dto.APIResponse
 // @Failure 401 {object} dto.APIResponse
 // @Failure 422 {object} dto.APIResponse
@@ -170,14 +194,13 @@ func (h *Handler) DeleteMyPhoto(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return httpx.OK(c, constants.MsgDeleteUserPhoto, u)
+	return httpx.OK(c, constants.MsgDeleteUserPhoto, response(u))
 }
 
 // List godoc
 // @Summary   List users (admin)
 // @Tags      Users
 // @Produce   json
-// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
 // @Failure 400 {object} dto.APIResponse
 // @Failure 401 {object} dto.APIResponse
 // @Failure 422 {object} dto.APIResponse
@@ -201,14 +224,17 @@ func (h *Handler) List(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return httpx.List(c, constants.MsgGetUsers, users, meta)
+	results := make([]dto.UserResponse, 0, len(users))
+	for _, u := range users {
+		results = append(results, *response(&u))
+	}
+	return httpx.List(c, constants.MsgGetUsers, results, &dto.PaginationMeta{Page: meta.Page, Limit: meta.Limit, Total: meta.Total, TotalPages: meta.TotalPages, HasNext: meta.HasNext, HasPrevious: meta.HasPrevious})
 }
 
 // Get godoc
 // @Summary   Get user by ID (admin)
 // @Tags      Users
 // @Produce   json
-// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
 // @Failure 400 {object} dto.APIResponse
 // @Failure 401 {object} dto.APIResponse
 // @Failure 422 {object} dto.APIResponse
@@ -227,7 +253,7 @@ func (h *Handler) Get(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return httpx.OK(c, constants.MsgGetUser, u)
+	return httpx.OK(c, constants.MsgGetUser, response(u))
 }
 
 // Create godoc
@@ -235,7 +261,6 @@ func (h *Handler) Get(c *fiber.Ctx) error {
 // @Tags      Users
 // @Accept    json
 // @Produce   json
-// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
 // @Failure 400 {object} dto.APIResponse
 // @Failure 401 {object} dto.APIResponse
 // @Failure 422 {object} dto.APIResponse
@@ -250,11 +275,11 @@ func (h *Handler) Create(c *fiber.Ctx) error {
 	if err := httpx.Bind(c, h.validator, &req); err != nil {
 		return err
 	}
-	u, err := h.service.Create(c.UserContext(), req)
+	u, err := h.service.Create(c.UserContext(), createInput(req))
 	if err != nil {
 		return err
 	}
-	return httpx.Created(c, constants.MsgCreateUser, u)
+	return httpx.Created(c, constants.MsgCreateUser, response(u))
 }
 
 // Update godoc
@@ -262,7 +287,6 @@ func (h *Handler) Create(c *fiber.Ctx) error {
 // @Tags      Users
 // @Accept    json
 // @Produce   json
-// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
 // @Failure 400 {object} dto.APIResponse
 // @Failure 401 {object} dto.APIResponse
 // @Failure 422 {object} dto.APIResponse
@@ -283,18 +307,17 @@ func (h *Handler) Update(c *fiber.Ctx) error {
 	if err := httpx.Bind(c, h.validator, &req); err != nil {
 		return err
 	}
-	u, err := h.service.Update(c.UserContext(), id, req)
+	u, err := h.service.Update(c.UserContext(), id, updateInput(req))
 	if err != nil {
 		return err
 	}
-	return httpx.OK(c, constants.MsgUpdateUser, u)
+	return httpx.OK(c, constants.MsgUpdateUser, response(u))
 }
 
 // Delete godoc
 // @Summary   Delete user (admin)
 // @Tags      Users
 // @Produce   json
-// @Param X-Response-Version header string false "Use 2 for boolean status; default retains string status"
 // @Failure 400 {object} dto.APIResponse
 // @Failure 401 {object} dto.APIResponse
 // @Failure 422 {object} dto.APIResponse
